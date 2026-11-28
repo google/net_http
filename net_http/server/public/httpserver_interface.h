@@ -127,6 +127,35 @@ typedef std::function<void(ServerRequestInterface*)> RequestHandler;
 typedef std::function<RequestHandler(ServerRequestInterface*)>
     RequestDispatcher;
 
+// Controls whether the interceptor chain and request handler continue.
+enum class InterceptResult {
+  // Proceed to the next interceptor, then the request handler.
+  kContinue = 0,
+  // Stop the chain and skip the request handler. The interceptor must complete
+  // the response itself via Reply()/ReplyWithStatus()/Abort().
+  kExit = 1,
+};
+
+// Pre-handler hook run on the executor thread in registration order before the
+// handler. Must be non-blocking; async interceptors are not supported.
+typedef std::function<InterceptResult(ServerRequestInterface*)>
+    RequestInterceptor;
+
+// Post-handler hook run in reverse registration order after the response is
+// sent. Must be non-blocking; read-only with respect to the response.
+typedef std::function<void(ServerRequestInterface*)> ResponseInterceptor;
+
+// A pre/post interceptor pair; either hook may be nullptr.
+struct Interceptor {
+  RequestInterceptor request_interceptor;
+  ResponseInterceptor response_interceptor;
+};
+
+// Application-provided interceptor dispatch logic. Return an empty Interceptor
+// (both hooks nullptr) when the dispatcher does not apply.
+typedef std::function<Interceptor(ServerRequestInterface*)>
+    RequestInterceptorDispatcher;
+
 // This interface class specifies the API contract for the HTTP server.
 //
 // Requirements for implementations:
@@ -190,6 +219,21 @@ class HTTPServerInterface {
   // Dispatchers may be registered after the server has been started.
   virtual void RegisterRequestDispatcher(
       RequestDispatcher dispatcher, const RequestHandlerOptions& options) = 0;
+
+  // Registers an interceptor with exact URI path matching. Unlike handlers,
+  // multiple registrations for the same uri accumulate in registration order.
+  // Either hook may be nullptr; registering both as nullptr is a no-op.
+  // Interceptors may be registered after the server has been started.
+  virtual void RegisterRequestInterceptor(
+      absl::string_view uri, RequestInterceptor request_interceptor,
+      ResponseInterceptor response_interceptor) = 0;
+
+  // Registers an interceptor dispatcher invoked in registration order for each
+  // dispatched request. Each applicable dispatcher appends one link to the
+  // request's interceptor chain after exact-path interceptors.
+  // Dispatchers may be registered after the server has been started.
+  virtual void RegisterRequestInterceptorDispatcher(
+      RequestInterceptorDispatcher dispatcher) = 0;
 
   // To be added: unregister (if needed)
 

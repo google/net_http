@@ -24,6 +24,7 @@ limitations under the License.
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/strings/match.h"
@@ -287,13 +288,30 @@ void EvHTTPRequest::UncompressGzipBody(void* input, size_t input_size,
 // (stack)
 absl::string_view EvHTTPRequest::GetRequestHeader(
     absl::string_view header) const {
+  if (parsed_request_->headers == nullptr) {
+    for (const auto& entry : cached_request_headers_) {
+      if (absl::EqualsIgnoreCase(entry.first, header)) {
+        return entry.second;
+      }
+    }
+    return absl::string_view();
+  }
+
   std::string header_str(header.data(), header.size());
   return absl::NullSafeStringView(
       evhttp_find_header(parsed_request_->headers, header_str.c_str()));
 }
 
 std::vector<absl::string_view> EvHTTPRequest::request_headers() const {
-  auto result = std::vector<absl::string_view>();
+  std::vector<absl::string_view> result;
+  if (parsed_request_->headers == nullptr) {
+    result.reserve(cached_request_headers_.size());
+    for (const auto& entry : cached_request_headers_) {
+      result.emplace_back(entry.first);
+    }
+    return result;
+  }
+
   auto ev_headers = parsed_request_->headers;
 
   for (evkeyval* header = ev_headers->tqh_first; header;
@@ -350,12 +368,39 @@ EvHTTPRequest::PartialReplyWithFlushCallback(std::function<void()> callback) {
 }
 
 void EvHTTPRequest::ReplyWithStatus(HTTPStatusCode status) {
+  response_status_ = status;
   server_->ScheduleReply([this, status]() { EvSendReply(status); });
 }
 
+void EvHTTPRequest::SnapshotRequestHeaders() {
+  if (parsed_request_->headers == nullptr) {
+    return;
+  }
+  for (evkeyval* header = parsed_request_->headers->tqh_first;
+       header != nullptr; header = header->next.tqe_next) {
+    if (header->key != nullptr) {
+      cached_request_headers_.emplace_back(
+          header->key, header->value != nullptr ? header->value : "");
+    }
+  }
+}
+
+void EvHTTPRequest::RunResponseInterceptors() {
+  for (const auto& response_interceptor : response_interceptors_) {
+    response_interceptor(this);
+  }
+}
+
 void EvHTTPRequest::EvSendReply(HTTPStatusCode status) {
+  if (!response_interceptors_.empty()) {
+    SnapshotRequestHeaders();
+  }
   evhttp_send_reply(parsed_request_->request, static_cast<int>(status), nullptr,
                     output_buf);
+  // Libevent takes ownership of the request once the reply is queued.
+  parsed_request_->request = nullptr;
+  parsed_request_->headers = nullptr;
+  RunResponseInterceptors();
   server_->DecOps();
   delete this;
 }
@@ -365,7 +410,14 @@ void EvHTTPRequest::Reply() { ReplyWithStatus(HTTPStatusCode::OK); }
 // Treats this as 500 for now and let libevent decide what to do
 // with the connection.
 void EvHTTPRequest::Abort() {
+  response_status_ = HTTPStatusCode::ERROR;
+  if (!response_interceptors_.empty()) {
+    SnapshotRequestHeaders();
+  }
   evhttp_send_error(parsed_request_->request, HTTP_INTERNAL, nullptr);
+  parsed_request_->request = nullptr;
+  parsed_request_->headers = nullptr;
+  RunResponseInterceptors();
   server_->DecOps();
   delete this;
 }

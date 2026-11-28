@@ -21,6 +21,8 @@ limitations under the License.
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "net_http/server/internal/server_support.h"
 #include "net_http/server/public/httpserver_interface.h"
@@ -102,6 +104,8 @@ class EvHTTPRequest final : public ServerRequestInterface {
 
   void Abort() override;
 
+  HTTPStatusCode response_status() const override { return response_status_; }
+
   // Initializes the resource and returns false if any error.
   bool Initialize();
 
@@ -110,8 +114,19 @@ class EvHTTPRequest final : public ServerRequestInterface {
     this->handler_options_ = &handler_options;
   }
 
+  // Sets post-handler hooks in execution order. Must be called before dispatch.
+  void SetResponseInterceptors(std::vector<ResponseInterceptor> interceptors) {
+    this->response_interceptors_ = std::move(interceptors);
+  }
+
  private:
   void EvSendReply(HTTPStatusCode status);
+
+  // Copies request headers before libevent frees the underlying evhttp_request.
+  void SnapshotRequestHeaders();
+
+  // Runs post-handler hooks after the response is sent and before deletion.
+  void RunResponseInterceptors();
 
   // Returns true if the data needs be uncompressed
   bool NeedUncompressGzipContent();
@@ -131,6 +146,14 @@ class EvHTTPRequest final : public ServerRequestInterface {
   std::unique_ptr<ParsedEvRequest> parsed_request_;
 
   evbuffer* output_buf;  // owned by this
+
+  // Post-handler hooks in execution order (reverse of registration order).
+  std::vector<ResponseInterceptor> response_interceptors_;
+
+  // Owned copy of request headers populated before reply when post-hooks exist.
+  std::vector<std::pair<std::string, std::string>> cached_request_headers_;
+
+  HTTPStatusCode response_status_ = HTTPStatusCode::OK;
 };
 
 }  // namespace net_http

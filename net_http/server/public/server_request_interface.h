@@ -180,6 +180,10 @@ class ServerRequestInterface {
   // by the server runtime.
   virtual void Abort() = 0;
 
+  // Returns the response status (defaults to HTTPStatusCode::OK until set by
+  // ReplyWithStatus(), or HTTPStatusCode::ERROR on Abort()).
+  virtual HTTPStatusCode response_status() const = 0;
+
  protected:
   ServerRequestInterface() = default;
 
