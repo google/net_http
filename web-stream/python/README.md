@@ -99,3 +99,8 @@ Both application authors and coding agents can use the same references:
 - [Development guide](docs/development.md): build and test commands.
 - [Code map](CODE_MAP.md): implementation boundaries and relevant tests, when
   you need to inspect or modify the library.
+
+## Benchmarking
+
+Use the [Python streaming benchmark](docs/benchmarking.md) for fixed-rate echo
+workloads, CPU accounting, and standalone experiment reports.
