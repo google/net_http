@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars (ignored); replace with your own GCP project ID.
+project_id = "your-gcp-project-id"
+
+# Optional: choose a matching region/zone with suitable machine capacity.
+region = "us-central1"
+zone   = "us-central1-a"
+
+# Optional: avoid collisions with resources already in the project.
+# name                = "stream-benchmark"
+# image_repository_id = "web-stream"
+
+# Optional: override only the CIDRs that need to change.
+# network_cidrs = {
+#   nodes         = "10.70.0.0/20"
+#   pods          = "10.72.0.0/14"
+#   services      = "10.80.0.0/20"
+#   control_plane = "172.20.0.0/28"
+# }
+
+# Optional: keep server and client machine settings equal.
+# benchmark_node = {
+#   machine_type = "c4-standard-2"
+#   disk_type    = "hyperdisk-balanced"
+#   disk_size_gb = 50
+# }
+# system_node = { machine_type = "e2-standard-2", disk_type = "pd-balanced" }
+# client_nodes = 5
