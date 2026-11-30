@@ -91,6 +91,98 @@ image identities, node versions and boot identities, and per-client JSON. Server
 restarts or node changes invalidate a batch. It retains the experiment namespace;
 delete that namespace after collecting results.
 
+## Provision a dedicated GKE environment
+
+`benchmark/infra` creates a dedicated VPC/subnet, private GKE Standard cluster,
+Cloud Router/NAT, a node service account, and a Docker Artifact Registry
+repository. It does not require an existing network or image repository.
+The node labels and taints are compatible with `gke.py`.
+
+| Pool | Nodes | Default machine | Default boot disk |
+| --- | ---: | --- | --- |
+| system | 1 | e2-standard-2 | 50 GB pd-balanced |
+| server | 1 | c4-standard-2 | 50 GB Hyperdisk Balanced |
+| client | 1 (`client_nodes`) | c4-standard-2 | 50 GB Hyperdisk Balanced |
+
+System workloads have their own pool; server and clients use separate nodes.
+System DaemonSets still consume benchmark-node resources. A C4 vCPU is a hardware
+thread, not a dedicated physical core. The server container's 1-vCPU CPU-time
+budget is configured by `gke.py`, independently of the node machine type.
+
+The cluster uses the Regular release channel, COS/containerd, and automatic
+repair/upgrades. It selects a supported GKE version rather than pinning an old
+experiment's version. Save actual node versions and boot identities with each
+experiment, and avoid maintenance windows during long measurements.
+
+Terraform 1.7+ and Google Cloud credentials are required. The operator needs
+permission to enable APIs, provision the resources, create the node service
+account, and grant its project roles. Node roles are
+`roles/container.defaultNodeServiceAccount` and `roles/artifactregistry.reader`;
+the node account is separate from the operator identity.
+
+From `web-stream/python/benchmark/infra`:
+
+```sh
+cp terraform.tfvars.example terraform.tfvars
+# Set project_id; adjust region/zone, names, and network ranges as needed.
+terraform init
+terraform fmt -check
+terraform validate
+terraform test
+terraform plan -out=benchmark.tfplan
+# Inspect the saved plan before creating resources.
+terraform apply benchmark.tfplan
+terraform output -raw credentials_command
+terraform output -raw web_stream_image_repository
+```
+
+`project_id` has no default and must be supplied explicitly. Other environment
+settings are grouped in ignored `terraform.tfvars`:
+
+- `region` and `zone`: choose a matching pair with quota/capacity for the node types.
+- `name` and `image_repository_id`: avoid collisions with existing resources.
+  The name is limited to 24 characters to fit the derived service-account ID.
+- `network_cidrs`: override node, pod, service, and control-plane IPv4 ranges.
+  Review them for overlap with each other and any networks that may be routed
+  or peered with the benchmark VPC. The control-plane range must be `/28`.
+- `benchmark_node` and `system_node`: machine type, compatible disk type, and
+  disk size. Server and client share `benchmark_node` settings.
+- `client_nodes`: provision one node per simultaneous client. Server/system
+  pool sizes remain one each; no autoscaler is configured.
+
+If the chosen image repository already exists, import it into this state before
+applying; Terraform otherwise creates a new repository. Set `PROJECT_ID`,
+`REGION`, and `REPOSITORY_ID` to match your tfvars, then run:
+
+```sh
+terraform import google_artifact_registry_repository.web_stream \
+  "projects/$PROJECT_ID/locations/$REGION/repositories/$REPOSITORY_ID"
+```
+
+Management uses the GKE DNS endpoint with Google IAM; direct IP endpoints and
+DNS-based Kubernetes token/certificate authentication are disabled. The operator
+needs `container.clusters.connect` and appropriate IAM/RBAC permissions, plus
+DNS/HTTPS access to Google APIs. A source-IP allowlist or VPC peering from the
+operator machine is unnecessary. Use `credentials_command` with an isolated
+`KUBECONFIG` when keeping benchmark contexts separate.
+
+State defaults to local storage. Keep it outside version control and retain it
+for teardown. For shared or durable state, create a separately managed,
+access-controlled GCS bucket with object versioning, copy `backend.tf.example`
+to ignored `backend.tf`, and set the bucket/prefix before `terraform init`.
+Use a distinct prefix per environment. To move existing local state, use
+`terraform init -migrate-state`; do not reapply an existing environment from an
+empty state. See the [GCS backend documentation](https://developer.hashicorp.com/terraform/language/backend/gcs).
+Never put credentials in the tfvars or backend files.
+
+The cluster, workers, NAT, disks, and registry incur costs while provisioned.
+Deletion protection defaults to true. For intentional teardown, set
+`deletion_protection = false`, review/apply that change, then review a destroy
+plan and run `terraform destroy`. API enablement is retained on destroy;
+resources imported into this state are managed by it and must be accounted for
+when reviewing teardown. Copying these files into an existing deployment does
+not move its state or modify its cloud resources.
+
 ## CPU accounting and reports
 
 Container CPU usage comes from cgroup v2 `cpu.stat`, including every native and

@@ -1,0 +1,8 @@
+# Optional: copy to backend.tf (ignored) before terraform init.
+# Create and access-control the bucket separately; enable object versioning.
+terraform {
+  backend "gcs" {
+    bucket = "YOUR_TERRAFORM_STATE_BUCKET"
+    prefix = "web-stream/benchmark"
+  }
+}
