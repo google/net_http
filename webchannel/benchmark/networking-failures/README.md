@@ -1,7 +1,8 @@
 # iOS networking-failure experiments
 
 **Start here:** the [2026-11-21 HTTP/3 results and close-out](summary-2026-11-21.md)
-(earlier: [2026-11-15 summary](summary-2026-11-15.md)).
+(see its Close-out section: all test items closed as of 2026-12-01;
+earlier: [2026-11-15 summary](summary-2026-11-15.md)).
 
 [Buffalo-fixed priority repeats](2026-11-24/buffalo-fixed/report.md): six M6
 observations and six streaming h2/h3 handoffs after forgetting NEC and selecting
