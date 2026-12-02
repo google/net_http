@@ -42,6 +42,9 @@ class PlainClient {
   ~PlainClient();
 
   bool Init();
+  void SetAdditionalHeaders(HttpHeaders headers) {
+    additional_headers_ = NormalizeAdditionalHeaders(std::move(headers));
+  }
   void SetHandshakeTimeout(int seconds) { handshake_timeout_ = seconds; }
 
   void SetOnOpen(OpenCallback cb);
@@ -56,6 +59,7 @@ class PlainClient {
   std::string host_;
   int port_;
   std::string path_;
+  HttpHeaders additional_headers_;
   int handshake_timeout_ = kDefaultHandshakeTimeoutSeconds;
 
   evdns_base* dns_base_;

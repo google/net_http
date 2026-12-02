@@ -109,7 +109,7 @@ listener shutdown drops pending handshakes while retaining established streams.
 * [`src/nghttp2_web_stream_test.cc`](src/nghttp2_web_stream_test.cc): Unit tests for HTTP/2 streaming framing.
 
 #### Handshake Engine
-* [`src/handshake.h`](src/handshake.h), [`src/handshake.cc`](src/handshake.cc): `ClientHandshake` and `ServerHandshake` process the HTTP/1.1 POST/200 exchange with `application/web-stream` and chunked bodies, then hand the transport to the stream framer. Handshake deadlines are cleared when the stream opens so they do not become idle-stream timeouts.
+* [`src/handshake.h`](src/handshake.h), [`src/handshake.cc`](src/handshake.cc): `ClientHandshake` and `ServerHandshake` process the HTTP/1.1 POST/200 exchange with `application/web-stream` and chunked bodies, then hand the transport to the stream framer. Application headers are validated with [`src/http_headers.h`](src/http_headers.h), sent by clients, and copied before draining the HTTP input. Accepted streams retain ordered request fields, including duplicates; h2c also maps `:authority` to `host`. Handshake deadlines are cleared when the stream opens so they do not become idle-stream timeouts.
 * [`src/handshake_test.cc`](src/handshake_test.cc): Handshake unit tests.
 
 #### Security & TLS Utilities

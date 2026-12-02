@@ -111,7 +111,7 @@ class WebStreamServer:
             self.limits._native(), self._max_connections, host)
         self.port = int(port)
 
-    def _accept(self, identifier, path):
+    def _accept(self, identifier, path, headers):
         if self._stopping:
             self._runtime._discard(identifier)
             return
@@ -121,6 +121,7 @@ class WebStreamServer:
                 close_timeout=self.close_timeout)
             if isinstance(conn, Connection):
                 conn.http_version = self.http_version
+                conn.request_headers = headers
         except Exception as error:
             self._runtime._discard(identifier)
             self._loop.call_exception_handler({

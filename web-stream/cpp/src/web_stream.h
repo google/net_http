@@ -22,6 +22,8 @@
 #include <functional>
 #include <string>
 
+#include "http_headers.h"
+
 // WebStream is the common interface for all web-stream implementations.
 //
 // Both BufferEventWebStream (HTTP/1.1 upgrade over libevent) and
@@ -67,6 +69,14 @@ class WebStream {
     static const std::string empty;
     return empty;
   }
+
+  const HttpHeaders& request_headers() const { return request_headers_; }
+  void set_request_headers(HttpHeaders headers) {
+    request_headers_ = std::move(headers);
+  }
+
+ private:
+  HttpHeaders request_headers_;
 };
 
 // Event-loop-only buffer and lifetime controls used by asynchronous bindings.

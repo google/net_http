@@ -146,7 +146,9 @@ bool TlsClient::Init() {
       },
       kDefaultMaxHeaderSize,
       handshake_timeout_,
-      path_);
+      path_, additional_headers_,
+      (host_.find(':') == std::string::npos ? host_ : "[" + host_ + "]") +
+          ":" + std::to_string(port_));
 
   handshake_->Start();
 

@@ -252,7 +252,8 @@ class Runtime:
         elif kind == "open" and number:
             server = self._objects.get(number)
             if server is not None:
-                server._accept(identifier, payload)
+                path, headers = payload
+                server._accept(identifier, path, headers)
             else:
                 self._discard(identifier)
         elif kind == "listener_error":
@@ -264,7 +265,7 @@ class Runtime:
             if connection is None:
                 return
             if kind == "open":
-                connection.path = payload or "/"
+                connection.path = payload[0] or "/"
             elif kind == "message":
                 connection._feed_message(number, payload)
             elif kind == "terminal":

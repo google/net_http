@@ -48,6 +48,9 @@ class H2Client {
   ~H2Client();
 
   bool Init();
+  void SetAdditionalHeaders(HttpHeaders headers) {
+    additional_headers_ = NormalizeAdditionalHeaders(std::move(headers));
+  }
 
   void SetOnOpen(OpenCallback cb);
   void SetOnError(ErrorCallback cb);
@@ -126,6 +129,7 @@ class H2Client {
 
   std::string host_;
   std::string path_;
+  HttpHeaders additional_headers_;
   int port_;
 
   evdns_base* dns_base_;

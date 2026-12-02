@@ -18,7 +18,7 @@ class ASGIWebSocketAdapter:
     host owns application lifespan; this adapter never sends lifespan events.
     ``state``, when provided, is shallow-copied into each connection's scope.
     Metadata and half-close are unavailable through this interface. Scopes lack
-    request headers and peer addresses; accept cannot negotiate the completed
+    peer addresses; accept cannot negotiate the completed
     native handshake. Check docs/asgi.md before adapting authentication/routes.
     """
 
@@ -57,7 +57,7 @@ class ASGIWebSocketAdapter:
             "raw_path": path.encode("utf-8"),
             "query_string": query.encode("utf-8") if separator else b"",
             "root_path": self.root_path,
-            "headers": [],
+            "headers": list(getattr(connection, "request_headers", ())),
             "subprotocols": [],
             "client": None,
             "server": None,

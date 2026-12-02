@@ -476,7 +476,7 @@ void H2Client::InitH2Session(Session* sess) {
 
   // Submit the web-stream request.
   // The data provider uses stream user-data (set below) so source.ptr can remain null here.
-  nghttp2_nv hdrs[] = {
+  std::vector<nghttp2_nv> hdrs = {
       H2C_MAKE_NV(":method", "POST"),
       H2C_MAKE_NV(":path", path_.c_str()),
       H2C_MAKE_NV(":scheme", "http"),
@@ -484,14 +484,21 @@ void H2Client::InitH2Session(Session* sess) {
       H2C_MAKE_NV("content-type", "application/web-stream"),
   };
 
+  for (const auto& [name, value] : additional_headers_) {
+    hdrs.push_back({
+        reinterpret_cast<uint8_t*>(const_cast<char*>(name.data())),
+        reinterpret_cast<uint8_t*>(const_cast<char*>(value.data())),
+        name.size(), value.size(), NGHTTP2_NV_FLAG_NONE});
+  }
+
   nghttp2_data_provider2 data_prd;
   data_prd.source.ptr = nullptr;  // resolved via stream user-data below
   data_prd.read_callback = DataSourceReadCallback;
 
   int32_t stream_id = nghttp2_submit_request2(sess->h2session,
                                               nullptr,
-                                              hdrs,
-                                              5,
+                                              hdrs.data(),
+                                              hdrs.size(),
                                               &data_prd,
                                               nullptr);
   if (stream_id < 0) {

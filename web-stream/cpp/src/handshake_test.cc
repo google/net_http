@@ -26,6 +26,24 @@
 #include <string>
 #include <memory>
 
+TEST(AdditionalHeadersTest, NormalizesNamesAndPreservesDuplicateValues) {
+  const HttpHeaders headers = {{"Authorization", "Bearer trial"},
+                               {"X-Repeat", "one"}, {"X-Repeat", "two"}};
+  const HttpHeaders expected = {{"authorization", "Bearer trial"},
+                                {"x-repeat", "one"}, {"x-repeat", "two"}};
+  EXPECT_EQ(NormalizeAdditionalHeaders(headers), expected);
+}
+
+TEST(AdditionalHeadersTest, RejectsInjectionAndProtocolOverrides) {
+  for (const auto& field : HttpHeaders{{"X-Test", "ok\r\nInjected: yes"},
+                                      {"Bad\r\nName", "value"},
+                                      {"Content-Length", "0"},
+                                      {"Connection", "upgrade"},
+                                      {"Host", "other.example"}}) {
+    EXPECT_THROW(NormalizeAdditionalHeaders({field}), std::invalid_argument);
+  }
+}
+
 class HandshakeTest : public ::testing::Test {
  protected:
   void SetUp() override {

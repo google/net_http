@@ -36,6 +36,7 @@ FetchContent_GetProperties(libevent)
 FetchContent_GetProperties(picohttpparser)
 
 add_library(http1_handshake STATIC
+    src/http_headers.h
     src/handshake.h
     src/handshake.cc
     ${picohttpparser_SOURCE_DIR}/picohttpparser.c
