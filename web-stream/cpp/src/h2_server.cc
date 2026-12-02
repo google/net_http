@@ -370,6 +370,9 @@ int H2Server::OnHeaderCallback(nghttp2_session* /*session*/,
   std::string hdr_value(reinterpret_cast<const char*>(value), valuelen);
 
   sess->incoming_streams[stream_id].headers[hdr_name] = hdr_value;
+  if (!hdr_name.empty() && hdr_name.front() != ':') {
+    sess->incoming_streams[stream_id].request_headers.emplace_back(hdr_name, hdr_value);
+  }
   return 0;
 }
 
@@ -455,6 +458,17 @@ int H2Server::OnFrameRecvCallback(nghttp2_session* session,
 
   sess->incoming_streams[stream_id].web_stream = web_stream;
   web_stream->set_path(sess->incoming_streams[stream_id].headers[":path"]);
+  auto& request = sess->incoming_streams[stream_id];
+  auto authority = request.headers.find(":authority");
+  if (authority != request.headers.end()) {
+    // ASGI replaces any Host fields with :authority, placed first.
+    auto& fields = request.request_headers;
+    fields.erase(std::remove_if(fields.begin(), fields.end(), [](const auto& field) {
+      return field.first == "host";
+    }), fields.end());
+    fields.insert(fields.begin(), {"host", authority->second});
+  }
+  web_stream->set_request_headers(std::move(sess->incoming_streams[stream_id].request_headers));
   web_stream->SetTransport(sess->bev, [sess, stream_id] {
     auto it = sess->incoming_streams.find(stream_id);
     if (it == sess->incoming_streams.end()) return;

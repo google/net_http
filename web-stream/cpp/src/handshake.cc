@@ -201,13 +201,17 @@ ClientHandshake::ClientHandshake(bufferevent* bev,
                                  OnErrorCallback on_error,
                                  size_t max_header_size,
                                  int timeout_seconds,
-                                 const std::string& path)
+                                 const std::string& path,
+                                 HttpHeaders additional_headers,
+                                 const std::string& authority)
     : bev_(bev),
       on_open_(std::move(on_open)),
       on_error_(std::move(on_error)),
       max_header_size_(max_header_size),
       timeout_seconds_(timeout_seconds),
-      path_(path) {}
+      path_(path),
+      additional_headers_(NormalizeAdditionalHeaders(std::move(additional_headers))),
+      authority_(authority) {}
 
 ClientHandshake::~ClientHandshake() {
   if (bev_) {
@@ -234,9 +238,12 @@ void ClientHandshake::Start() {
 
   std::stringstream ss;
   ss << "POST " << (path_.empty() ? "/" : path_) << " HTTP/1.1\r\n";
-  ss << "Host: localhost\r\n";
+  ss << "Host: " << authority_ << "\r\n";
   ss << "Content-Type: application/web-stream\r\n";
   ss << "Transfer-Encoding: chunked\r\n";
+  for (const auto& [name, value] : additional_headers_) {
+    ss << name << ": " << value << "\r\n";
+  }
   ss << "\r\n";
   std::string data = ss.str();
   int write_rv = bufferevent_write(bev_, data.c_str(), data.length());
@@ -389,6 +396,17 @@ ServerHandshake::ServerHandshake(bufferevent* bev,
                                  CleanupCallback cleanup,
                                  size_t max_header_size,
                                  int timeout_seconds)
+    : ServerHandshake(bev,
+          [cb = std::move(on_open)](bufferevent* b, const std::string& path,
+                                   const HttpHeaders&) { if (cb) cb(b, path); },
+          std::move(on_error), std::move(cleanup), max_header_size, timeout_seconds) {}
+
+ServerHandshake::ServerHandshake(bufferevent* bev,
+                                 RequestOnOpenCallback on_open,
+                                 OnErrorCallback on_error,
+                                 CleanupCallback cleanup,
+                                 size_t max_header_size,
+                                 int timeout_seconds)
     : bev_(bev),
       on_open_(std::move(on_open)),
       on_error_(std::move(on_error)),
@@ -403,7 +421,7 @@ ServerHandshake::ServerHandshake(bufferevent* bev,
                                  size_t max_header_size,
                                  int timeout_seconds)
     : bev_(bev),
-      on_open_([cb = std::move(on_open)](bufferevent* b, const std::string&) {
+      on_open_([cb = std::move(on_open)](bufferevent* b, const std::string&, const HttpHeaders&) {
         if (cb) cb(b);
       }),
       on_error_(std::move(on_error)),
@@ -484,6 +502,14 @@ void ServerHandshake::HandleRead() {
     return;  // Incomplete headers, wait for more data
   }
 
+  // Reject obsolete folded fields rather than accepting ambiguous metadata.
+  for (size_t i = 0; i < num_headers; ++i) {
+    if (!headers[i].name) {
+      InvokeError();
+      return;
+    }
+  }
+
   path_ = std::string(path, path_len);
 
   if (minor_version < 1) {
@@ -508,6 +534,16 @@ void ServerHandshake::HandleRead() {
     InvokeError();
 
     return;
+  }
+
+  HttpHeaders request_headers;
+  for (size_t i = 0; i < num_headers; ++i) {
+    std::string name(headers[i].name, headers[i].name_len);
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+      return static_cast<char>(std::tolower(c));
+    });
+    request_headers.emplace_back(std::move(name),
+                                std::string(headers[i].value, headers[i].value_len));
   }
 
   int drain_rv = evbuffer_drain(input, parse_rv);
@@ -553,7 +589,7 @@ void ServerHandshake::HandleRead() {
   auto cleanup = std::move(cleanup_);
   auto* raw_ptr = this;
   if (on_open) {
-    on_open(bev, path_);
+    on_open(bev, path_, request_headers);
   }
   if (cleanup) {
     cleanup(raw_ptr);

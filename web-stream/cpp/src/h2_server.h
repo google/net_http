@@ -61,6 +61,7 @@ class H2Server {
   struct Session {
     struct Http2Stream {
       std::unordered_map<std::string, std::string> headers;
+      HttpHeaders request_headers;
       NGHTTP2WebStream* web_stream = nullptr;
     };
 

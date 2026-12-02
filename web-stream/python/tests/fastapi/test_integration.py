@@ -8,6 +8,36 @@ from web_stream import ASGIWebSocketAdapter, ConnectionClosed, connect
 
 
 class TestFastAPIIntegration(unittest.IsolatedAsyncioTestCase):
+    async def test_header_cookie_authentication_and_rejection(self):
+        from fastapi import Depends, WebSocketException
+
+        for version in ("1.1", "2"):
+            app = FastAPI()
+
+            async def authenticate(ws: WebSocket):
+                if (ws.headers.get("authorization") != "Bearer trial" or
+                        ws.cookies.get("session") != "trial"):
+                    raise WebSocketException(code=1008)
+                self.assertEqual(ws.headers.getlist("x-repeat"), ["one", "two"])
+                return "authenticated"
+
+            @app.websocket("/private")
+            async def private(ws: WebSocket, user=Depends(authenticate)):
+                await ws.accept()
+                await ws.send_text(user)
+
+            async with ASGIWebSocketAdapter(app).create_server(
+                    0, host="127.0.0.1", http_version=version) as server:
+                uri = f"webstream://127.0.0.1:{server.port}/private"
+                fields = [("Authorization", "Bearer trial"), ("Cookie", "session=trial"),
+                          ("X-Repeat", "one"), ("X-Repeat", "two")]
+                async with connect(uri, http_version=version, additional_headers=fields) as client:
+                    self.assertEqual(await asyncio.wait_for(client.recv(), 2), "authenticated")
+                async with connect(uri, http_version=version) as client:
+                    # ASGI rejection still closes an already established stream.
+                    with self.assertRaises(ConnectionClosed):
+                        await asyncio.wait_for(client.recv(), 2)
+
     async def test_fastapi_routing_dependencies_middleware_and_lifespan(self):
         from contextlib import asynccontextmanager
         from fastapi import Depends

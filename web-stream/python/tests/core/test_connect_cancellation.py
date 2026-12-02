@@ -123,7 +123,7 @@ class TestConnectCancellation(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await task
         # Notifications already queued for a released identifier are harmless.
-        Runtime._dispatch(runtime, "open", conn._identifier, 0, "/late")
+        Runtime._dispatch(runtime, "open", conn._identifier, 0, ("/late", []))
         Runtime._dispatch(runtime, "message", conn._identifier, 1, b"late")
         self.assertTrue(conn._released)
         self.assertTrue(conn._recv_queue.qsize() == 1)

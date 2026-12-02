@@ -23,8 +23,12 @@ connect directly. The Python Runtime defaults to HTTP/1.1 plain/TLS. Pass
 `http_version="2"` to both `connect()` and `serve()` for plaintext HTTP/2
 (h2c, prior knowledge). HTTP/2 over TLS is not exposed by this Runtime.
 
-The ASGI adapter is experimental: applications requiring request headers,
-cookies, WebSocket handshake negotiation, or WebSocket close frames need to
+Use `connect(uri, additional_headers={"Authorization": "Bearer ..."})` to
+send application headers; ASGI routes can read these through their usual
+headers/cookies interfaces.
+
+The ASGI adapter is experimental: applications requiring peer addresses,
+WebSocket handshake negotiation, or WebSocket close frames need to
 check the [compatibility limits](docs/asgi.md#compatibility-at-a-glance).
 Ping/pong keepalive is not yet available in the Python API.
 

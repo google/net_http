@@ -26,7 +26,7 @@ are legacy standalone helpers; use `mount_web_stream()` for FastAPI.
 `connect(uri, ca_file="", cert_file="", key_file="", *, runtime=None,
 limits=None, close_timeout=5.0, open_timeout=10.0, max_size=...,
 max_queue=..., write_limit=..., process_exception=..., reconnect_delays=...,
-http_version="1.1")`
+http_version="1.1", additional_headers=None)`
 returns a connector with three uses:
 
 | Use | Result and cleanup owner |
@@ -40,6 +40,7 @@ returns a connector with three uses:
 | `uri` | String with host and optional port/path/query. `webstream://` and `http://` select plain transport, default port 80; `webstreams://` and `https://` select TLS, default port 443. These aliases still use the web-stream protocol. Path defaults to `/`; query is preserved. Userinfo and fragments are rejected. |
 | `ca_file`, `cert_file`, `key_file` | PEM file paths, default empty strings; relevant to TLS. See [TLS setup](#tls-identity-verification). |
 | `http_version` | `"1.1"` (default) or `"2"`. HTTP/2 is plaintext h2c with prior knowledge; TLS plus `"2"` raises `ValueError`. There is no automatic negotiation, HTTP/1.1 Upgrade, or fallback. |
+| `additional_headers` | `None`, a mapping of string names to string values, or an iterable of `(name, value)` pairs. Objects with `raw_items()` are supported. Copied at connector creation, including one-shot iterators; duplicate fields and their order are preserved across reconnections. Names are ASCII HTTP tokens; values are encoded as Latin-1. |
 | `runtime` | An explicit `Runtime`, or `None` for the shared default Runtime of the current asyncio loop. |
 | `limits` | A `Limits` instance, or `None`. Mutually exclusive with the individual limit options below. |
 | `max_size`, `max_queue`, `write_limit` | Omitted by default. Supplying any selects the [individual-option configuration](#selecting-limits); omission is different from passing `None`. |
@@ -51,6 +52,28 @@ returns a connector with three uses:
 Failed and cancelled opening attempts release native state before propagating
 the exception, including repeated cancellation. The opening deadline initiates
 cleanup; it is not a strict upper bound on elapsed time including cleanup.
+
+Application headers work with HTTP/1.1 plain/TLS and h2c. For example:
+
+```python
+async with connect(uri, additional_headers={
+    "Authorization": f"Bearer {token}",
+    "Cookie": "session=trial",
+}) as conn:
+    await conn.send("hello")
+```
+
+Header validation happens before allocating networking resources. Non-string
+names/values raise `TypeError`; malformed names, CR/LF or other invalid control
+characters, and values outside Latin-1 raise `ValueError` (including
+`UnicodeEncodeError`). Protocol-managed fields cannot be supplied through
+`additional_headers`: `Host`, `Content-Type`, `Content-Length`,
+`Transfer-Encoding`, `Content-Encoding`, `Connection`, `Upgrade`, `Keep-Alive`,
+`Proxy-Connection`, `TE`, `Trailer`, `Expect`, and `Web-Stream-Extensions`
+(case-insensitive) raise `ValueError`. HTTP/1.1 `Host` and HTTP/2 `:authority`
+are generated from the URI's host and port. An application should validate
+authentication and Origin/Host as appropriate; forwarding headers alone does
+not perform authentication.
 
 For h2c, select the same version at both ends:
 
@@ -146,6 +169,11 @@ constitute a working TLS configuration. Plain transport ignores TLS file options
 These methods apply to both `WebStreamConnection` and
 `WebStreamServerConnection`. Call them from the owning asyncio loop. The
 connection's `path` is the opening request target, including the query string.
+Accepted connections additionally expose `request_headers`, a list of
+`(lowercase_name_bytes, value_bytes)` pairs preserving duplicate fields and
+order. HTTP/2 pseudo-headers are excluded, and `:authority` is represented as
+`host`. ASGI scopes receive a copy of this list. Request headers do not change
+the completed-handshake semantics of the ASGI adapter.
 All methods in this table are async except the async iteration syntax.
 
 | Method | Input and result |

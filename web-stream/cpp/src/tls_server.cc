@@ -148,9 +148,10 @@ void TlsServer::AcceptConnCb(evconnlistener* listener,
 
   auto handshake = std::make_unique<ServerHandshake>(
       bev,
-      [server](bufferevent* bev, const std::string& path) {
+      [server](bufferevent* bev, const std::string& path, const HttpHeaders& headers) {
         auto stream = std::make_unique<BufferEventWebStream>(bev, true);
         stream->set_path(path);
+        stream->set_request_headers(headers);
 
         if (!stream->Init()) {
           VLOG(1) << "BufferEventWebStream::Init() failed";

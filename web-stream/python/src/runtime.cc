@@ -99,8 +99,18 @@ class NativeRuntime {
 
   void Connect(int64_t id, int64_t op, const std::string &host, int port,
                bool tls, const std::string &ca, const std::string &cert,
-               const std::string &key, const std::string &path, bool h2, Limits limits) {
+               const std::string &key, const std::string &path, bool h2,
+               Limits limits, nb::iterable header_items) {
     limits.Validate();
+    HttpHeaders headers;
+    for (nb::handle item : header_items) {
+      auto pair = nb::cast<nb::tuple>(item);
+      auto name = nb::cast<nb::bytes>(pair[0]);
+      auto value = nb::cast<nb::bytes>(pair[1]);
+      headers.emplace_back(std::string(name.c_str(), name.size()),
+                           std::string(value.c_str(), value.size()));
+    }
+    headers = NormalizeAdditionalHeaders(std::move(headers));
     Post(op, [=] {
       auto state = std::make_unique<State>();
       state->limits = limits;
@@ -116,6 +126,7 @@ class NativeRuntime {
       if (h2) {
         if (tls) throw std::invalid_argument("h2c does not support TLS");
         raw->h2 = std::make_unique<H2Client>(base_, host, port, path);
+        raw->h2->SetAdditionalHeaders(headers);
         raw->h2->SetOnOpen(opened);
         raw->h2->SetOnError(failed);
         ok = raw->h2->Init();
@@ -124,12 +135,14 @@ class NativeRuntime {
             std::make_unique<TlsClient>(base_, host, port, ca, cert, key, path);
         // The asyncio caller owns the deadline, including DNS and TLS setup.
         raw->tls->SetHandshakeTimeout(0);
+        raw->tls->SetAdditionalHeaders(headers);
         raw->tls->SetOnOpen(opened);
         raw->tls->SetOnError(failed);
         ok = raw->tls->Init();
       } else {
         raw->plain = std::make_unique<PlainClient>(base_, host, port, path);
         raw->plain->SetHandshakeTimeout(0);
+        raw->plain->SetAdditionalHeaders(headers);
         raw->plain->SetOnOpen(opened);
         raw->plain->SetOnError(failed);
         ok = raw->plain->Init();
@@ -350,11 +363,19 @@ class NativeRuntime {
   }
 
   void Emit(const char *kind, int64_t id, int64_t number,
-            const std::string &payload, bool binary = false) noexcept {
+            const std::string &payload, bool binary = false,
+            const HttpHeaders* headers = nullptr) noexcept {
     nb::gil_scoped_acquire acquire;
     if (!callback_.is_valid() || callback_.is_none()) return;
     try {
-      if (binary)
+      if (headers) {
+        nb::list fields;
+        for (const auto& [name, value] : *headers) {
+          fields.append(nb::make_tuple(nb::bytes(name.data(), name.size()),
+                                       nb::bytes(value.data(), value.size())));
+        }
+        callback_(kind, id, number, nb::make_tuple(payload, fields));
+      } else if (binary)
         callback_(kind, id, number, nb::bytes(payload.data(), payload.size()));
       else
         callback_(kind, id, number, payload);
@@ -415,7 +436,7 @@ class NativeRuntime {
       Terminal(id, "transport",
                "Transport or framing failure (including message size limit)");
     });
-    Emit("open", id, state.listener, stream->path());
+    Emit("open", id, state.listener, stream->path(), false, &stream->request_headers());
     if (state.opening) {
       Emit("result", state.opening, 0, "");
       state.opening = 0;

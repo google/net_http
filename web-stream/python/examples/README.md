@@ -8,6 +8,7 @@ after the exchange. No external peer, FastAPI, or TLS certificates are needed.
 | Task | Command | Expected standard output (one line per item) |
 | --- | --- | --- |
 | Text and binary exchange | `python examples/echo.py` | `hello`, then `b'binary'` |
+| Application authentication headers | `python examples/headers.py` | `authenticated` |
 | Metadata with a shared explicit Runtime and byte limits | `python examples/metadata.py` | `3 b'metadata'` |
 | Request EOF followed by a final response | `python examples/half_close.py` | `received 11 bytes` |
 | Two sessions, reconnecting after clean EOF | `python examples/reconnect.py` | `session 1`, then `session 2` |
@@ -24,6 +25,11 @@ package's Python 3.9 minimum.
 - **Message types:** `echo.py` handles text and binary. Use `metadata.py` when
   opcode identity matters: `recv()` would return metadata as bytes, losing its
   distinction from binary.
+- **Headers:** `headers.py` passes Authorization through `additional_headers`.
+  Use TLS for credentials on remote connections. The server performs the check;
+  headers are not authentication by themselves. ASGI apps can read them through
+  the framework's normal header/cookie interface. HTTP handshake rejection is
+  still unavailable through the ASGI adapter.
 - **Half-close:** `half_close.py` sends two separate binary messages, then
   `write_eof()` to finish the request. Receiving continues until the server
   replies and closes. Replacing EOF with `close()` would release the connection
