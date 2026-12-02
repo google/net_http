@@ -1,5 +1,9 @@
-/** Copyright The Closure Library Authors. SPDX-License-Identifier: Apache-2.0 */
-import type {ChannelRequest} from './request.js';
+/**
+ * Copyright The Closure Library Authors.
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from imported_src/forwardchannelrequestpool.js.
+ */
+import type {ChannelRequest} from './channelrequest.js';
 
 /** Starts conservatively on HTTP/1 and upgrades after the server handshake. */
 export class ForwardChannelRequestPool {

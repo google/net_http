@@ -1,9 +1,9 @@
 /** Copyright The Closure Library Authors. SPDX-License-Identifier: Apache-2.0 */
 export {WebChannel, createWebChannelTransport, ChannelError, OpenEvent, CloseEvent,
-  MessageEvent, ErrorEvent} from './webchannel.js';
-export type {WebChannelEvent, WebChannelTransport} from './webchannel.js';
+  MessageEvent, ErrorEvent} from './webchannelbasetransport.js';
+export type {WebChannelEvent, WebChannelTransport} from './webchannelbasetransport.js';
 export {Event, Stat, ServerReachability, StatEvent, TimingEvent, ServerReachabilityEvent,
-  getStatEventTarget} from './stats.js';
+  getStatEventTarget} from './requeststats.js';
 export {EventTarget, ChannelEvent} from './events.js';
 export type {Headers, MessageData, MessageMap, XmlHttpFactory, WebChannelOptions,
   RuntimeProperties, WebChannelError} from './types.js';

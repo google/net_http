@@ -1,7 +1,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {harness, flush, chunk, json, transcript} = require('./harness.cjs');
-const {ChunkDecoder, QueuedMap, WireV8} = require('../lib/wire.js');
+const {QueuedMap} = require('../lib/wire.js');
+const {WireV8} = require('../lib/wirev8.js');
+const {ChunkDecoder} = require('../lib/channelrequest.js');
 
 async function opened(options) {
   const h = harness(); const c = h.channel(options);

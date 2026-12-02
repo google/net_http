@@ -52,6 +52,12 @@ before producing its archive.
 included for source navigation. Only the package root and `package.json` are
 public package exports.
 
+The internal `WebChannelBase` in `src/webchannelbase.ts` owns protocol state and
+reports raw data through Handler callbacks. The public wrapper in
+`src/webchannelbasetransport.ts` owns message conversion, events, disposal and
+runtime-property adapters. The factory remains a function and returns the same
+public WebChannel API.
+
 The separate Closure build writes `dist/`. The original Closure bundle is
 preserved unchanged in `test/fixtures/webchannel_blob_original.js` as a
 historical reference for regression comparisons. Neither Closure bundle is
