@@ -6,6 +6,12 @@ and CPU usage. The default payload is 1,024 bytes in each direction, with 16
 connections and one outstanding echo per connection. It measures the Python API
 and native transport together; ASGI and FastAPI are outside this workload.
 
+The web-stream adapter defaults to HTTP/1.1. Set `WEB_STREAM_HTTP_VERSION=2`
+on both server and client to select h2c (HTTP/2 prior knowledge); `1.1` selects
+the default explicitly. Metadata records the selected version. Each connection
+carries one stream; this workload does not exercise HTTP/2 multiplexing. Use the
+same SDK build for both versions when comparing protocol costs.
+
 ## Scheduling and measurements
 
 Clients use an absolute monotonic schedule, independent of replies. Default

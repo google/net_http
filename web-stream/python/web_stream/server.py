@@ -4,7 +4,7 @@ import socket
 from .connection import Connection
 from .runtime import (
     WebStreamError, _UNSET, acquire_runtime, finish_cleanup, release_runtime,
-    resolve_limits,
+    resolve_limits, validate_http_version,
 )
 
 
@@ -27,12 +27,14 @@ class WebStreamServer:
                  connection_cls=WebStreamServerConnection, *, runtime=None,
                  limits=None, max_connections=10000, shutdown_timeout=5.0,
                  close_timeout=5.0, host=None, max_size=_UNSET,
-                 max_queue=_UNSET, write_limit=_UNSET):
+                 max_queue=_UNSET, write_limit=_UNSET, http_version="1.1"):
         if (shutdown_timeout < 0 or max_connections < 0 or
                 (close_timeout is not None and close_timeout <= 0)):
             raise ValueError("Invalid server limits or timeouts")
         if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
             raise ValueError("port must be between 0 and 65535")
+        h2 = validate_http_version(http_version, tls)
+        self.http_version = http_version
         self.port = port
         self.host = host
         self.tls = tls
@@ -40,7 +42,7 @@ class WebStreamServer:
             limits, max_size=max_size, max_queue=max_queue, write_limit=write_limit)
         self.shutdown_timeout = shutdown_timeout
         self.close_timeout = close_timeout
-        self._options = (port, tls, ca_file, cert_file, key_file)
+        self._options = (port, tls, ca_file, cert_file, key_file, h2)
         self._max_connections = max_connections
         self._connection_cls = connection_cls
         self._requested_runtime = runtime
@@ -117,6 +119,8 @@ class WebStreamServer:
             conn = self._connection_cls(
                 self._runtime, identifier, path, limits=self.limits,
                 close_timeout=self.close_timeout)
+            if isinstance(conn, Connection):
+                conn.http_version = self.http_version
         except Exception as error:
             self._runtime._discard(identifier)
             self._loop.call_exception_handler({

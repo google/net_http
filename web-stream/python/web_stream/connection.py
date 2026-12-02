@@ -33,6 +33,7 @@ class Connection:
         self._identifier = identifier
         self._owned_runtime = False
         self.path = path or "/"
+        self.http_version = "1.1"
         self.limits = resolve_limits(limits)
         self.close_timeout = close_timeout
         self._recv_queue = asyncio.Queue()

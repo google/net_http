@@ -9,7 +9,7 @@ from .connection import (
 )
 from .runtime import (
     Limits, Runtime, WebStreamError, _UNSET, acquire_runtime, finish_cleanup,
-    resolve_limits,
+    resolve_limits, validate_http_version,
 )
 
 
@@ -23,15 +23,17 @@ class WebStreamConnection(Connection):
     def __init__(self, host, port, tls, ca_file="", cert_file="", key_file="",
                  path="/", *, runtime=None, limits=None, close_timeout=5.0,
                  open_timeout=10.0, max_size=_UNSET, max_queue=_UNSET,
-                 write_limit=_UNSET):
+                 write_limit=_UNSET, http_version="1.1"):
         if open_timeout is not None and open_timeout <= 0:
             raise ValueError("open_timeout must be positive or None")
+        h2 = validate_http_version(http_version, tls)
         self.open_timeout = open_timeout
         self._initialize(path=path, limits=resolve_limits(
             limits, max_size=max_size, max_queue=max_queue, write_limit=write_limit),
             close_timeout=close_timeout)
         self._requested_runtime = runtime
-        self._options = (host, port, tls, ca_file, cert_file, key_file, self.path)
+        self.http_version = http_version
+        self._options = (host, port, tls, ca_file, cert_file, key_file, self.path, h2)
         self._connect_started = False
 
     async def connect(self) -> "WebStreamConnection":
@@ -132,7 +134,8 @@ def connect(uri: str, ca_file: str = "", cert_file: str = "", key_file: str = ""
             runtime: Optional[Runtime] = None, limits: Optional[Limits] = None,
             close_timeout: Optional[float] = 5.0, open_timeout: Optional[float] = 10.0,
             max_size=_UNSET, max_queue=_UNSET, write_limit=_UNSET,
-            process_exception=process_exception, reconnect_delays=backoff) -> _ConnectContextManager:
+            process_exception=process_exception, reconnect_delays=backoff,
+            http_version="1.1") -> _ConnectContextManager:
     """Create an awaitable, async context manager, or retrying async iterator.
 
     Prefer ``async with connect(uri) as conn`` for automatic close. Direct await
@@ -141,7 +144,8 @@ def connect(uri: str, ca_file: str = "", cert_file: str = "", key_file: str = ""
     close its async generator when exiting iteration early.
 
     URI schemes webstream/http select plain transport; webstreams/https select
-    TLS. The peer must speak web-stream. Supply ca_file and, for mutual TLS,
+    TLS. http_version="2" selects plaintext HTTP/2 prior knowledge (h2c);
+    "1.1" is the default. The peer must speak web-stream. Supply ca_file and, for mutual TLS,
     cert_file/key_file. runtime=None shares a default worker per asyncio loop.
 
     Use either limits=Limits(...) or individual max_size/max_queue/write_limit
@@ -154,4 +158,5 @@ def connect(uri: str, ca_file: str = "", cert_file: str = "", key_file: str = ""
     return _ConnectContextManager(
         uri, ca_file, cert_file, key_file, runtime=runtime,
         limits=resolved, close_timeout=close_timeout, open_timeout=open_timeout,
+        http_version=http_version,
         process_exception=process_exception, reconnect_delays=reconnect_delays)

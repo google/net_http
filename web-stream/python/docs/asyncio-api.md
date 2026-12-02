@@ -25,7 +25,8 @@ are legacy standalone helpers; use `mount_web_stream()` for FastAPI.
 
 `connect(uri, ca_file="", cert_file="", key_file="", *, runtime=None,
 limits=None, close_timeout=5.0, open_timeout=10.0, max_size=...,
-max_queue=..., write_limit=..., process_exception=..., reconnect_delays=...)`
+max_queue=..., write_limit=..., process_exception=..., reconnect_delays=...,
+http_version="1.1")`
 returns a connector with three uses:
 
 | Use | Result and cleanup owner |
@@ -38,6 +39,7 @@ returns a connector with three uses:
 | --- | --- |
 | `uri` | String with host and optional port/path/query. `webstream://` and `http://` select plain transport, default port 80; `webstreams://` and `https://` select TLS, default port 443. These aliases still use the web-stream protocol. Path defaults to `/`; query is preserved. Userinfo and fragments are rejected. |
 | `ca_file`, `cert_file`, `key_file` | PEM file paths, default empty strings; relevant to TLS. See [TLS setup](#tls-identity-verification). |
+| `http_version` | `"1.1"` (default) or `"2"`. HTTP/2 is plaintext h2c with prior knowledge; TLS plus `"2"` raises `ValueError`. There is no automatic negotiation, HTTP/1.1 Upgrade, or fallback. |
 | `runtime` | An explicit `Runtime`, or `None` for the shared default Runtime of the current asyncio loop. |
 | `limits` | A `Limits` instance, or `None`. Mutually exclusive with the individual limit options below. |
 | `max_size`, `max_queue`, `write_limit` | Omitted by default. Supplying any selects the [individual-option configuration](#selecting-limits); omission is different from passing `None`. |
@@ -49,6 +51,21 @@ returns a connector with three uses:
 Failed and cancelled opening attempts release native state before propagating
 the exception, including repeated cancellation. The opening deadline initiates
 cleanup; it is not a strict upper bound on elapsed time including cleanup.
+
+For h2c, select the same version at both ends:
+
+```python
+async with serve(echo, "127.0.0.1", 8080, http_version="2"):
+    async with connect("webstream://127.0.0.1:8080", http_version="2") as conn:
+        await conn.send_binary(b"hello")
+        assert await conn.recv() == b"hello"
+```
+
+Each `connect()` opens a separate TCP connection with one HTTP/2 stream; there
+is no client connection pool or multiplexing option. The Python h2c server
+advertises at most one concurrent HTTP/2 stream per connection. `max_connections`
+counts native TCP connections, including pending h2c handshakes. `conn.path`
+includes the request path/query and `conn.http_version` records `"1.1"` or `"2"`.
 
 The lower-level `WebStreamConnection(host, port, tls, ca_file="", cert_file="",
 key_file="", path="/", *, ...)` accepts the same Runtime, limits, and timeout
@@ -70,6 +87,7 @@ before starting a lower-level server with `server.set_stream_handler(handler)`.
 | `host` | `None`: IPv4 wildcard listener. Use `"127.0.0.1"` for local-only examples. Host names use IPv4; numeric IPv6 addresses are also supported. |
 | `port` | `None` in `serve()` means 0; 0 selects an available port, readable as `server.port` after startup. `WebStreamServer` requires a port argument (integer 0–65535). |
 | `tls` | `False`; `True` selects the native TLS/mTLS server. |
+| `http_version` | `"1.1"`; `"2"` selects h2c. TLS with `"2"` is unsupported and rejected. |
 | `ca_file`, `cert_file`, `key_file` | Empty strings; provide trusted client CA and server certificate/key files for TLS. |
 | `runtime`, `limits`, individual limits, `close_timeout` | Same choices as the client; applied to accepted connections. |
 | `max_connections` | `10000`; cap on native active handshakes plus established streams. 0 disables the cap; negative values are rejected. |
@@ -79,7 +97,7 @@ before starting a lower-level server with `server.set_stream_handler(handler)`.
 The constructor is `WebStreamServer(port, tls=False, ca_file="", cert_file="",
 key_file="", connection_cls=WebStreamServerConnection, *, runtime=None,
 limits=None, max_connections=10000, shutdown_timeout=5.0, close_timeout=5.0,
-host=None, max_size=..., max_queue=..., write_limit=...)`.
+host=None, max_size=..., max_queue=..., write_limit=..., http_version="1.1")`.
 
 Custom `connection_cls` constructors receive
 `(runtime, identifier, path, *, limits, close_timeout)` and must derive from
@@ -256,6 +274,10 @@ reads pause/resume at the configured receive watermarks. One complete message
 and the parser's current input batch can cross the watermark; raw libevent
 input is separately limited to 64 KiB. These are buffer budgets, not exact
 bounds on RSS, TLS buffers, iterable assembly, or application-retained data.
+For h2c, application receive pause stops parsing DATA and returning HTTP/2 window
+credit; control frames continue to be read so outbound flow control can progress.
+DATA already covered by the advertised receive window (initially 1 MiB per stream
+and connection) can remain buffered in addition to the application receive budget.
 
 Sends are serialized and suspend at the native output thresholds while other
 connections/tasks can continue. For `Limits`, one payload uses at most half

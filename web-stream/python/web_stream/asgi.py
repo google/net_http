@@ -51,7 +51,7 @@ class ASGIWebSocketAdapter:
         scope = {
             "type": "websocket",
             "asgi": {"version": "3.0", "spec_version": "2.5"},
-            "http_version": "1.1",
+            "http_version": getattr(connection, "http_version", "1.1"),
             "scheme": scheme,
             "path": unquote(path),
             "raw_path": path.encode("utf-8"),

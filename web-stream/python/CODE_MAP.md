@@ -9,8 +9,8 @@ see the [C++ code map](../cpp/CODE_MAP.md) for framing and transport internals.
 
 ## Architecture and Thread Boundaries
 
-The asyncio API currently uses HTTP/1.1 plain/TLS transports. The C++ HTTP/2
-implementations are not exposed by this Runtime.
+The asyncio API defaults to HTTP/1.1 plain/TLS and supports explicit plaintext
+HTTP/2 (`http_version="2"`, h2c prior knowledge). HTTP/2 TLS remains unexposed.
 
 ```text
 asyncio thread
@@ -20,8 +20,8 @@ asyncio thread
 
 libevent worker (one per Runtime)
   NativeRuntime::Wake() -> client/listener setup or stream operations
-    -> PlainClient/TlsClient, PlainServer/TlsServer
-    -> BufferEventWebStream (framing, read/write notifications)
+    -> PlainClient/TlsClient/H2Client, PlainServer/TlsServer/H2Server
+    -> BufferedWebStream controls over BufferEventWebStream or NGHTTP2WebStream
   NativeRuntime::Emit() -> acquire GIL -> Python delivery callback
 
 asyncio thread
@@ -33,6 +33,13 @@ Native networking state belongs to the libevent worker. Python connection state,
 Futures, connection registries, and handler tasks belong to the owning asyncio
 loop. The GIL is released during native `run()` and acquired for event delivery;
 waiting for a send result suspends its coroutine rather than the asyncio thread.
+
+The h2c client opens one HTTP/2 stream per TCP connection. h2c owners disable
+automatic WINDOW_UPDATE and return credit as wslay consumes DATA. Receive pause
+stops message parsing while control frames continue; deferred notifications
+resume parsing and report socket drain. Native streams remain alive through
+END_STREAM output drain. The Runtime keeps a separate native pointer for cleanup
+after transport failure, when the pointer permitting operations is already null.
 
 ## Files and Responsibilities
 
