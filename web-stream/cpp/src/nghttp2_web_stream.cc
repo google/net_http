@@ -59,6 +59,12 @@ bool NGHTTP2WebStream::Init() {
 }
 
 NGHTTP2WebStream::~NGHTTP2WebStream() {
+  if (notify_) event_free(notify_);
+  if (on_destroy_) on_destroy_();
+  // A reset may discard paused DATA. Return its connection-level credit so
+  // other streams on the same HTTP/2 connection can continue.
+  if (bev_ && evbuffer_get_length(input_buf_))
+    nghttp2_session_consume_connection(h2session_, evbuffer_get_length(input_buf_));
   wslay_event_context_free(ctx_);
   evbuffer_free(input_buf_);
   evbuffer_free(output_buf_);
@@ -83,7 +89,7 @@ int NGHTTP2WebStream::SendMetadata(const std::string& msg) {
 }
 
 int NGHTTP2WebStream::Close() {
-  if (close_pending_) {
+  if (close_pending_ || failed_ || session_closed_) {
     return -1;
   }
   close_pending_ = true;
@@ -113,42 +119,149 @@ int NGHTTP2WebStream::Close() {
 
 // ---- Session callbacks (called by H2Server / H2Client) ----
 
-void NGHTTP2WebStream::OnDataChunk(const uint8_t* data, size_t len) {
-  int add_rv = evbuffer_add(input_buf_, data, len);
-  if (add_rv != 0) {
-    VLOG(2) << "NGHTTP2WebStream: evbuffer_add() failed";
-  }
+void NGHTTP2WebStream::SetTransport(bufferevent* bev,
+                                     std::function<void()> cleanup) {
+  bev_ = bev;
+  cleanup_ = std::move(cleanup);
+  notify_ = event_new(bufferevent_get_base(bev_), -1, EV_PERSIST,
+                      NotifyCallback, this);
+  if (!notify_) throw std::bad_alloc();
+  bufferevent_setwatermark(bev_, EV_READ, 0, 64 * 1024);
+}
 
-  int recv_rv = wslay_event_recv(ctx_);
-  if (recv_rv != 0) {
-    VLOG(2) << "NGHTTP2WebStream: wslay_event_recv() failed: " << recv_rv;
+void NGHTTP2WebStream::SetReadEnabled(bool enabled) {
+  read_enabled_ = enabled;
+  // Keep reading HTTP/2 control frames while application DATA is paused.
+  // The session's manual receive windows bound buffered DATA instead.
+  if (enabled) {
+    if (notify_) ScheduleNotify();
+    else ProcessInput();
   }
+}
+
+void NGHTTP2WebStream::SetMaxMessageSize(size_t bytes) {
+  wslay_event_config_set_max_recv_msg_length(ctx_, bytes);
+}
+
+size_t NGHTTP2WebStream::PendingWriteBytes() const {
+  return evbuffer_get_length(output_buf_) +
+         (bev_ ? evbuffer_get_length(bufferevent_get_output(bev_)) : 0) +
+         // A flow-controlled/deferred provider may not have emitted EOF yet.
+         (close_pending_ && !eof_submitted_ ? 9 : 0);
+}
+
+void NGHTTP2WebStream::SetWriteLowWatermark(size_t bytes) {
+  if (bev_) bufferevent_setwatermark(bev_, EV_WRITE, bytes, 0);
+}
+
+void NGHTTP2WebStream::SetOnWritable(std::function<void()> callback) {
+  on_writable_ = std::move(callback);
+}
+
+void NGHTTP2WebStream::SetOnDestroy(std::function<void()> callback) {
+  on_destroy_ = std::move(callback);
+}
+
+void NGHTTP2WebStream::Abort() {
+  if (session_closed_) {
+    failed_ = true;  // Local release abandons any unparsed input.
+    ScheduleNotify();
+    return;
+  }
+  // OnStreamClose may run during send; owners defer native destruction.
+  auto* session = h2session_;
+  const int32_t id = stream_id_;
+  // Releasing an already flushed request/response is a graceful full close,
+  // not cancellation of an in-flight message.
+  uint32_t error = close_pending_ && eof_submitted_ && PendingWriteBytes() == 0
+                       ? NGHTTP2_NO_ERROR : NGHTTP2_CANCEL;
+  nghttp2_submit_rst_stream(session, NGHTTP2_FLAG_NONE, id, error);
+  nghttp2_session_send(session);
+  failed_ = true;  // This end is released even if the peer had buffered DATA.
+  ScheduleNotify();
+}
+
+void NGHTTP2WebStream::ScheduleNotify() {
+  if (notify_) event_active(notify_, 0, 0);
+}
+
+void NGHTTP2WebStream::OnWritable() { ScheduleNotify(); }
+
+void NGHTTP2WebStream::NotifyCallback(evutil_socket_t, short, void* context) {
+  auto* self = static_cast<NGHTTP2WebStream*>(context);
+  self->ProcessInput();
+  if (!self->session_closed_ && nghttp2_session_send(self->h2session_) < 0)
+    self->OnError();
+  if (self->on_writable_) self->on_writable_();
+  if (self->session_closed_ &&
+      (self->failed_ || ((self->reset_ || self->PendingWriteBytes() == 0) && self->close_fired_ &&
+                        evbuffer_get_length(self->input_buf_) == 0))) {
+    auto cleanup = self->cleanup_;
+    if (cleanup) cleanup();  // Deletes self; do not access it afterward.
+  }
+}
+
+void NGHTTP2WebStream::ProcessInput() {
+  if (!read_enabled_ || failed_) return;
+  if (evbuffer_get_length(input_buf_) &&
+      (wslay_event_recv(ctx_) != 0 || !wslay_event_get_read_enabled(ctx_))) {
+    OnError();
+    nghttp2_submit_rst_stream(h2session_, NGHTTP2_FLAG_NONE, stream_id_,
+                              NGHTTP2_PROTOCOL_ERROR);
+    return;
+  }
+  if (read_enabled_ && receive_eof_ && !close_fired_ &&
+      evbuffer_get_length(input_buf_) == 0) {
+    if (in_message_) OnError();
+    else {
+      close_fired_ = true;
+      if (on_close_) on_close_();
+    }
+  }
+}
+
+void NGHTTP2WebStream::OnDataChunk(const uint8_t* data, size_t len) {
+  if (failed_) {
+    if (bev_) nghttp2_session_consume(h2session_, stream_id_, len);
+    return;
+  }
+  if (evbuffer_add(input_buf_, data, len) != 0) {
+    OnError();
+    return;
+  }
+  ProcessInput();
 }
 
 void NGHTTP2WebStream::OnClose() {
-  if (close_fired_) {
-    return;
-  }
-  close_fired_ = true;
-  if (in_message_) {
-    if (on_error_) {
-      on_error_();
-    }
-  } else {
-    if (on_close_) {
-      on_close_();
-    }
-  }
+  receive_eof_ = true;
+  ProcessInput();
 }
 
 void NGHTTP2WebStream::OnError() {
-  if (close_fired_) {
-    return;
-  }
-  close_fired_ = true;
-  if (on_error_) {
-    on_error_();
-  }
+  if (failed_) return;
+  failed_ = true;
+  if (on_error_) on_error_();
+}
+
+void NGHTTP2WebStream::OnSessionClose(uint32_t error_code) {
+  session_closed_ = true;
+  reset_ = !eof_submitted_ || error_code != NGHTTP2_NO_ERROR;
+  if (error_code != NGHTTP2_NO_ERROR) OnError();
+  else OnClose();
+  ScheduleNotify();
+}
+
+void NGHTTP2WebStream::OnTransportClosed() {
+  // Preserve successful EOF/drain completion when it reached the socket before
+  // TCP teardown, even if its deferred notification has not run yet.
+  if (!close_pending_ || !eof_submitted_ || PendingWriteBytes() != 0)
+    reset_ = true;
+  session_closed_ = true;
+  // TCP teardown after HTTP EOF must not discard paused, valid DATA or turn
+  // a peer's ordinary close into a framing error.
+  if (receive_eof_) OnClose();
+  else OnError();
+  ScheduleNotify();
 }
 
 // ---- nghttp2 data-source read callback ----
@@ -161,6 +274,7 @@ nghttp2_ssize NGHTTP2WebStream::ReadSendData(uint8_t* buf,
     if (close_pending_) {
       // No more data and Close() was called: signal END_STREAM.
       *data_flags |= NGHTTP2_DATA_FLAG_EOF;
+      eof_submitted_ = true;
       return 0;
     }
     // Deferred: wake up with nghttp2_session_resume_data when data arrives.
@@ -192,7 +306,7 @@ ssize_t NGHTTP2WebStream::WslayRecvCallback(wslay_event_context* ctx,
   evbuffer* input = s->input_buf_;
 
   size_t data_len = evbuffer_get_length(input);
-  if (data_len == 0) {
+  if (!s->read_enabled_ || data_len == 0) {
     wslay_event_set_error(ctx, WSLAY_ERR_WOULDBLOCK);
     return -1;
   }
@@ -206,6 +320,8 @@ ssize_t NGHTTP2WebStream::WslayRecvCallback(wslay_event_context* ctx,
 
     return -1;
   }
+  if (s->bev_)
+    nghttp2_session_consume(s->h2session_, s->stream_id_, copy_len);
   return static_cast<ssize_t>(copy_len);
 }
 
@@ -265,6 +381,7 @@ void NGHTTP2WebStream::WslayOnFrameRecvStartCallback(wslay_event_context* /*ctx*
 
 int NGHTTP2WebStream::SendMessage(uint8_t opcode,
                                   const std::string& msg) {
+  if (close_pending_ || failed_ || session_closed_) return -1;
   wslay_event_msg msg_frame = {
       opcode,
       reinterpret_cast<const uint8_t*>(msg.c_str()),

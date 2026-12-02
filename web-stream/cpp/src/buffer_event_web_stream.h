@@ -40,7 +40,7 @@ struct wslay_event_on_frame_recv_start_arg;
 // It manages the lifecycle of a single web-stream connection, including the initial HTTP handshake and subsequent message framing/parsing.
 //
 // It uses libevent's bufferevent for async I/O. The underlying transport should be provided through it.
-class BufferEventWebStream : public WebStream {
+class BufferEventWebStream : public BufferedWebStream {
  public:
   // Constructor takes an already created bufferevent
   BufferEventWebStream(bufferevent* bev,
@@ -72,18 +72,18 @@ class BufferEventWebStream : public WebStream {
 
   // These operations must run on the owning event loop. Read suspension also
   // stops parsing messages already buffered by libevent.
-  void SetReadEnabled(bool enabled);
-  void SetMaxMessageSize(size_t bytes);
-  size_t PendingWriteBytes() const;
+  void SetReadEnabled(bool enabled) override;
+  void SetMaxMessageSize(size_t bytes) override;
+  size_t PendingWriteBytes() const override;
   // May delete *this through the owner's cleanup callback.
-  void Abort();
+  void Abort() override;
   // Distinct from inbound EOF: called immediately before native destruction.
   // Event-loop-thread-only; observers must not call back into the stream.
-  void SetOnDestroy(std::function<void()> callback);
+  void SetOnDestroy(std::function<void()> callback) override;
   // Notify when output falls below the watermark. Callback must not destroy
   // the stream; it can submit more sends or adjust the watermark.
-  void SetOnWritable(std::function<void()> callback);
-  void SetWriteLowWatermark(size_t bytes);
+  void SetOnWritable(std::function<void()> callback) override;
+  void SetWriteLowWatermark(size_t bytes) override;
 
   const std::string& path() const override { return path_; }
   void set_path(const std::string& path) { path_ = path; }

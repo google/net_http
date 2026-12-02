@@ -21,6 +21,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "server_address.h"
+
 #define H2S_MAKE_NV(name, value) \
   {                              \
       (uint8_t*)(name), (uint8_t*)(value), strlen(name), strlen(value), NGHTTP2_NV_FLAG_NONE}
@@ -32,9 +34,8 @@ H2Server::H2Server(event_base* base,
       listener_(nullptr) {}
 
 H2Server::~H2Server() {
-  if (listener_) {
-    evconnlistener_free(listener_);
-  }
+  StopAccepting();
+  while (!sessions_.empty()) HandleSessionError(*sessions_.begin());
 }
 
 bool H2Server::Init() {
@@ -44,19 +45,7 @@ bool H2Server::Init() {
     return false;
   }
 
-  struct sockaddr_in sin;
-  memset(&sin, 0, sizeof(sin));
-  sin.sin_family = AF_INET;
-  sin.sin_addr.s_addr = htonl(INADDR_ANY);
-  sin.sin_port = htons(port_);
-
-  listener_ = evconnlistener_new_bind(base_,
-                                      AcceptConnCb,
-                                      this,
-                                      LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE,
-                                      -1,
-                                      reinterpret_cast<struct sockaddr*>(&sin),
-                                      sizeof(sin));
+  listener_ = BindStreamListener(base_, AcceptConnCb, this, host_, port_);
   if (!listener_) {
     VLOG(1) << "H2Server: evconnlistener_new_bind() failed";
 
@@ -69,17 +58,23 @@ bool H2Server::Init() {
 }
 
 int H2Server::GetPort() const {
+  return listener_ ? StreamListenerPort(listener_) : port_;
+}
+
+void H2Server::StopAccepting() {
+  accepting_ = false;
   if (listener_) {
-    evutil_socket_t fd = evconnlistener_get_fd(listener_);
-    if (fd >= 0) {
-      struct sockaddr_in sin;
-      socklen_t len = sizeof(sin);
-      if (getsockname(fd, reinterpret_cast<struct sockaddr*>(&sin), &len) == 0) {
-        return ntohs(sin.sin_port);
-      }
-    }
+    evconnlistener_free(listener_);
+    listener_ = nullptr;
   }
-  return port_;
+  // Pending handshakes must not outlive listener shutdown.
+  auto sessions = sessions_;
+  for (auto* sess : sessions) {
+    bool established = false;
+    for (const auto& entry : sess->incoming_streams)
+      established |= entry.second.web_stream != nullptr;
+    if (!established) HandleSessionError(sess);
+  }
 }
 
 void H2Server::SetOnStream(StreamCallback cb) { on_stream_ = cb; }
@@ -144,19 +139,16 @@ void H2Server::AcceptConnCb(evconnlistener* listener,
 
     bufferevent_free(bev);
 
-    if (evutil_closesocket(fd) != 0) {
-      VLOG(2) << "evutil_closesocket failed";
-    }
-
     delete sess;
 
     return;
   }
   server->active_sessions_count_++;
+  server->sessions_.insert(sess);
 
   // Send server connection preface (SETTINGS frame).
   nghttp2_settings_entry iv[] = {
-      {NGHTTP2_SETTINGS_MAX_CONCURRENT_STREAMS, 100},
+      {NGHTTP2_SETTINGS_MAX_CONCURRENT_STREAMS, server->max_streams_},
       {NGHTTP2_SETTINGS_INITIAL_WINDOW_SIZE, 1 << 20}};
   int submit_settings_rv = nghttp2_submit_settings(sess->h2session,
                                                    NGHTTP2_FLAG_NONE,
@@ -196,7 +188,7 @@ void H2Server::AcceptConnCb(evconnlistener* listener,
 
   bufferevent_setcb(bev,
                     ReadCallback,
-                    nullptr,
+                    WriteCallback,
                     EventCallback,
                     sess);
 
@@ -213,7 +205,7 @@ void H2Server::AcceptConnCb(evconnlistener* listener,
 
 void H2Server::AcceptErrorCb(evconnlistener* listener,
                              void* ctx) {
-  (void)ctx;
+  auto* server = static_cast<H2Server*>(ctx);
 
   event_base* base = evconnlistener_get_base(listener);
   int err = EVUTIL_SOCKET_ERROR();
@@ -221,6 +213,10 @@ void H2Server::AcceptErrorCb(evconnlistener* listener,
           << evutil_socket_error_to_string(err)
           << ") on the listener. Shutting down.";
 
+  if (server->on_error_) {
+    server->on_error_(err);
+    return;
+  }
   if (event_base_loopexit(base, nullptr) != 0) {
     VLOG(2) << "event_base_loopexit failed";
   }
@@ -232,7 +228,7 @@ void H2Server::HandleSessionError(Session* sess) {
   if (!sess) {
     return;
   }
-  if (sess->server && sess->server->active_sessions_count_ > 0) {
+  if (sess->server && sess->server->sessions_.erase(sess)) {
     sess->server->active_sessions_count_--;
   }
   for (auto& [sid, info] : sess->incoming_streams) {
@@ -254,6 +250,12 @@ void H2Server::HandleSessionError(Session* sess) {
   }
 
   delete sess;
+}
+
+void H2Server::WriteCallback(bufferevent*, void* context) {
+  auto* sess = static_cast<Session*>(context);
+  for (auto& entry : sess->incoming_streams)
+    if (entry.second.web_stream) entry.second.web_stream->OnWritable();
 }
 
 void H2Server::ReadCallback(bufferevent* bev, void* ctx) {
@@ -310,7 +312,21 @@ void H2Server::EventCallback(bufferevent* bev,
   }
 
   if (what & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-    HandleSessionError(sess);
+    sess->transport_closed = true;
+    bufferevent_disable(bev, EV_READ | EV_WRITE);
+    bool has_stream = false;
+    for (auto it = sess->incoming_streams.begin(); it != sess->incoming_streams.end();) {
+      if (!it->second.web_stream) {
+        it = sess->incoming_streams.erase(it);
+        continue;
+      }
+      has_stream = true;
+      it->second.web_stream->OnTransportClosed();
+      ++it;
+    }
+    evbuffer_drain(bufferevent_get_output(bev),
+                   evbuffer_get_length(bufferevent_get_output(bev)));
+    if (!has_stream) HandleSessionError(sess);
   }
 }
 
@@ -383,6 +399,12 @@ int H2Server::OnFrameRecvCallback(nghttp2_session* session,
     return 0;
   }
 
+  if (!sess->server->accepting_) {
+    nghttp2_submit_rst_stream(session, NGHTTP2_FLAG_NONE, stream_id,
+                               NGHTTP2_REFUSED_STREAM);
+    return 0;
+  }
+
   // Reject non-web-stream requests with 415 Unsupported Media Type.
   bool is_web_stream = false;
   auto it_stream = sess->incoming_streams.find(stream_id);
@@ -432,6 +454,16 @@ int H2Server::OnFrameRecvCallback(nghttp2_session* session,
   }
 
   sess->incoming_streams[stream_id].web_stream = web_stream;
+  web_stream->set_path(sess->incoming_streams[stream_id].headers[":path"]);
+  web_stream->SetTransport(sess->bev, [sess, stream_id] {
+    auto it = sess->incoming_streams.find(stream_id);
+    if (it == sess->incoming_streams.end()) return;
+    auto* stream = it->second.web_stream;
+    sess->incoming_streams.erase(it);
+    delete stream;
+    if (sess->transport_closed && sess->incoming_streams.empty())
+      HandleSessionError(sess);
+  });
 
   nghttp2_data_provider2 data_prd;
   data_prd.source.ptr = web_stream;
@@ -493,12 +525,8 @@ int H2Server::OnDataChunkRecvCallback(nghttp2_session* session,
 
   if (web_stream) {
     web_stream->OnDataChunk(data, len);
-
-    int rv = nghttp2_session_send(session);
-    if (rv != 0) {
-      VLOG(1) << "H2Server: nghttp2_session_send() failed: "
-              << nghttp2_strerror(rv);
-    }
+  } else {
+    nghttp2_session_consume(session, stream_id, len);
   }
 
   return 0;
@@ -516,16 +544,8 @@ int H2Server::OnStreamCloseCallback(nghttp2_session* /*session*/,
     web_stream = it->second.web_stream;
   }
 
-  if (web_stream) {
-    if (error_code != NGHTTP2_NO_ERROR) {
-      web_stream->OnError();
-    } else {
-      web_stream->OnClose();
-    }
-
-    delete web_stream;
-  }
-  sess->incoming_streams.erase(stream_id);
+  if (web_stream) web_stream->OnSessionClose(error_code);
+  else sess->incoming_streams.erase(stream_id);
 
   return 0;
 }
@@ -567,9 +587,14 @@ nghttp2_session* H2Server::CreateH2Session(Session* sess) {
                                                          OnStreamCloseCallback);
 
   nghttp2_session* session;
-  int session_new_rv = nghttp2_session_server_new(&session,
-                                                  cbs,
-                                                  sess);
+  nghttp2_option* options = nullptr;
+  if (nghttp2_option_new(&options) != 0) {
+    nghttp2_session_callbacks_del(cbs);
+    return nullptr;
+  }
+  nghttp2_option_set_no_auto_window_update(options, 1);
+  int session_new_rv = nghttp2_session_server_new2(&session, cbs, sess, options);
+  nghttp2_option_del(options);
   nghttp2_session_callbacks_del(cbs);
   if (session_new_rv != 0) {
     VLOG(1) << "H2Server: nghttp2_session_server_new() failed";

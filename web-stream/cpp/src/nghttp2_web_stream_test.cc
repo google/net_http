@@ -70,6 +70,79 @@ class NGHTTP2WebStreamTest : public ::testing::Test {
   nghttp2_session* client_session_ = nullptr;
 };
 
+TEST_F(NGHTTP2WebStreamTest, MessageLimitReportsProtocolFailure) {
+  NGHTTP2WebStream stream(server_session_, 1, true);
+  ASSERT_TRUE(stream.Init());
+  stream.SetMaxMessageSize(4);
+  bool failed = false;
+  bool delivered = false;
+  stream.SetOnError([&] { failed = true; });
+  stream.SetOnMessage([&](uint8_t, const std::string&) { delivered = true; });
+  const uint8_t frame[] = {0x82, 5, 'h', 'e', 'l', 'l', 'o'};
+  stream.OnDataChunk(frame, sizeof(frame));
+  EXPECT_TRUE(failed);
+  EXPECT_FALSE(delivered);
+}
+
+TEST_F(NGHTTP2WebStreamTest, PausedInputDefersMessagesAndEofUntilResumed) {
+  NGHTTP2WebStream stream(server_session_, 1, true);
+  ASSERT_TRUE(stream.Init());
+  int delivered = 0;
+  bool closed = false;
+  stream.SetOnMessage([&](uint8_t, const std::string& data) {
+    EXPECT_EQ(data, "x");
+    ++delivered;
+  });
+  stream.SetOnClose([&] { closed = true; });
+  const uint8_t frame[] = {0x82, 1, 'x'};
+  stream.SetReadEnabled(false);
+  stream.OnDataChunk(frame, sizeof(frame));
+  stream.OnClose();
+  EXPECT_EQ(delivered, 0);
+  EXPECT_FALSE(closed);
+  stream.SetReadEnabled(true);
+  EXPECT_EQ(delivered, 1);
+  EXPECT_TRUE(closed);
+}
+
+TEST_F(NGHTTP2WebStreamTest, DestructionNotifiesObserverOnce) {
+  int destroyed = 0;
+  {
+    NGHTTP2WebStream stream(server_session_, 1, true);
+    ASSERT_TRUE(stream.Init());
+    stream.SetOnDestroy([&] { ++destroyed; });
+    EXPECT_EQ(destroyed, 0);
+  }
+  EXPECT_EQ(destroyed, 1);
+}
+
+TEST_F(NGHTTP2WebStreamTest, TransportCloseAfterHttpEofRetainsPausedInput) {
+  NGHTTP2WebStream stream(server_session_, 1, true);
+  ASSERT_TRUE(stream.Init());
+  bool delivered = false;
+  bool closed = false;
+  bool failed = false;
+  stream.SetOnMessage([&](uint8_t, const std::string& data) {
+    EXPECT_EQ(data, "x");
+    delivered = true;
+  });
+  stream.SetOnClose([&] { closed = true; });
+  stream.SetOnError([&] { failed = true; });
+  const uint8_t frame[] = {0x82, 1, 'x'};
+  stream.SetReadEnabled(false);
+  stream.OnDataChunk(frame, sizeof(frame));
+  stream.OnClose();
+  stream.OnTransportClosed();
+  EXPECT_TRUE(stream.IsReset());
+  EXPECT_FALSE(delivered);
+  EXPECT_FALSE(closed);
+  EXPECT_FALSE(failed);
+  stream.SetReadEnabled(true);
+  EXPECT_TRUE(delivered);
+  EXPECT_TRUE(closed);
+  EXPECT_FALSE(failed);
+}
+
 TEST_F(NGHTTP2WebStreamTest, HandshakeAndSimpleExchange) {
   NGHTTP2WebStream server(server_session_, 1, true /* is_server */);
   ASSERT_TRUE(server.Init());
@@ -159,6 +232,7 @@ TEST_F(NGHTTP2WebStreamTest, CloseSignalsEOF) {
   // Send a message, then close the server side.
   server.SendText("Hello");
   EXPECT_EQ(server.Close(), 0);
+  EXPECT_GT(server.PendingWriteBytes(), 0u);
 
   // Second Close() must return an error.
   EXPECT_EQ(server.Close(), -1);
@@ -177,6 +251,7 @@ TEST_F(NGHTTP2WebStreamTest, CloseSignalsEOF) {
   // The final ReadSendData() call should return 0 with NGHTTP2_DATA_FLAG_EOF.
   EXPECT_EQ(n, 0);
   EXPECT_NE(flags & NGHTTP2_DATA_FLAG_EOF, 0u);
+  EXPECT_EQ(server.PendingWriteBytes(), 0u);
 
   // Simulate the H2 session notifying the client that the stream closed.
   client.OnClose();
