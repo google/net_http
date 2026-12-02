@@ -1,56 +1,21 @@
 /**
  * Copyright The Closure Library Authors.
  * SPDX-License-Identifier: Apache-2.0
- * Adapted from imported_src/webchannelbase.js and webchannelbasetransport.js.
+ * Adapted from imported_src/webchannelbase.js.
  */
-import {ChannelEvent, EventTarget} from './events.js';
-import type {Headers, MessageData, MessageMap, RuntimeProperties, WebChannelOptions} from './types.js';
-import {CHANNEL_VERSION, QueuedMap, RAW_DATA_KEY, WireV8} from './wire.js';
-import {ChannelRequest, RequestError, sendTerminate, type RequestObserver} from './request.js';
-import {ForwardChannelRequestPool} from './pool.js';
-import {notifyStatEvent, notifyTimingEvent, Stat} from './stats.js';
-import {testNetwork} from './network.js';
+import type {Headers, MessageMap, WebChannelOptions} from './types.js';
+import {CHANNEL_VERSION, QueuedMap} from './wire.js';
+import {WireV8} from './wirev8.js';
+import {ChannelRequest, RequestError, sendTerminate, type RequestObserver} from './channelrequest.js';
+import {ForwardChannelRequestPool} from './forwardchannelrequestpool.js';
+import {notifyStatEvent, notifyTimingEvent, Stat} from './requeststats.js';
+import {testNetwork} from './netutils.js';
+import {WebChannelConstants} from './webchannelconstants.js';
 
 export const ChannelError = {
   OK: 0, REQUEST_FAILED: 2, LOGGED_OUT: 4, NO_DATA: 5, UNKNOWN_SESSION_ID: 6,
   STOP: 7, NETWORK: 8, BAD_DATA: 10, BAD_RESPONSE: 11,
 } as const;
-const ChannelEventType = {OPEN: 'a', CLOSE: 'b', ERROR: 'c', MESSAGE: 'd'} as const;
-const ErrorStatus = {OK: 0, NETWORK_ERROR: 1, SERVER_ERROR: 2} as const;
-
-export class OpenEvent extends ChannelEvent<'a'> { constructor() { super(ChannelEventType.OPEN); } }
-export class CloseEvent extends ChannelEvent<'b'> { constructor() { super(ChannelEventType.CLOSE); } }
-export class MessageEvent extends ChannelEvent<'d'> {
-  data: unknown;
-  headers?: Headers;
-  statusCode?: number;
-  metadataKey?: string;
-  constructor(value: unknown) {
-    super(ChannelEventType.MESSAGE);
-    if (value !== null && typeof value === 'object') {
-      const data = value as Record<string, unknown>;
-      if (data.__headers__) {
-        this.headers = data.__headers__ as Headers;
-        this.statusCode = data.__status__ as number;
-        delete data.__headers__;
-        delete data.__status__;
-      }
-      if (data.__sm__ && typeof data.__sm__ === 'object') {
-        const metadata = data.__sm__ as Record<string, unknown>;
-        this.metadataKey = Object.keys(metadata)[0];
-        this.data = this.metadataKey ? metadata[this.metadataKey] : metadata;
-        return;
-      }
-    }
-    this.data = value;
-  }
-}
-export class ErrorEvent extends ChannelEvent<'c'> {
-  readonly status = ErrorStatus.NETWORK_ERROR;
-  constructor(readonly errorCode: number) { super(ChannelEventType.ERROR); }
-}
-export type WebChannelEvent = OpenEvent | CloseEvent | MessageEvent | ErrorEvent;
-
 type Task = {cancelled: boolean; timer?: ReturnType<typeof setTimeout>};
 function cancelTask(task: Task | undefined): void {
   if (task) { task.cancelled = true; clearTimeout(task.timer); }
@@ -71,20 +36,16 @@ function headerText(headers: Headers): string {
   return Object.entries(headers).map(([name, value]) => `${name}:${value}\r\n`).join('');
 }
 
-/** One logical channel, backed by a forward POST pool and one receiving GET. */
-export class WebChannel extends EventTarget<WebChannelEvent> implements RequestObserver {
-  static readonly EventType = ChannelEventType;
-  static readonly ErrorStatus = ErrorStatus;
-  static readonly MessageEvent = MessageEvent;
-  static readonly ErrorEvent = ErrorEvent;
-  static readonly X_CLIENT_PROTOCOL = 'X-Client-Protocol';
-  static readonly X_CLIENT_PROTOCOL_WEB_CHANNEL = 'webchannel';
-  static readonly X_CLIENT_WIRE_PROTOCOL = 'X-Client-Wire-Protocol';
-  static readonly X_HTTP_SESSION_ID = 'X-HTTP-Session-Id';
-  static readonly X_HTTP_INITIAL_RESPONSE = 'X-HTTP-Initial-Response';
-  static readonly X_WEBCHANNEL_CONTENT_TYPE = 'X-WebChannel-Content-Type';
-  static readonly X_WEBCHANNEL_CLIENT_PROFILE = 'X-WebChannel-Client-Profile';
+/** Callbacks corresponding to the original WebChannelBase.Handler boundary. */
+export interface WebChannelBaseHandler {
+  channelOpened(channel: WebChannelBase): void;
+  channelHandleArray(channel: WebChannelBase, data: unknown): void;
+  channelError(channel: WebChannelBase, error: number): void;
+  channelClosed(channel: WebChannelBase): void;
+}
 
+/** Protocol state and HTTP coordination, independent of public events/messages. */
+export class WebChannelBase implements RequestObserver {
   private state: 'init' | 'opening' | 'open' | 'closed' = 'init';
   private opened = false;
   private readonly codec = new WireV8();
@@ -123,8 +84,8 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
   private bufferingDone = false;
   private flushCallback?: () => void;
 
-  constructor(private readonly url: string, options: WebChannelOptions = {}) {
-    super();
+  constructor(private readonly url: string, options: WebChannelOptions,
+              private readonly handler: WebChannelBaseHandler) {
     validatePositiveInteger(options.concurrentRequestLimit, 'concurrentRequestLimit');
     validatePositiveInteger(options.maxMessagesPerRequest, 'maxMessagesPerRequest');
     this.options = {...options, internalChannelParams: {...options.internalChannelParams}};
@@ -141,7 +102,7 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
   }
 
   open(): void {
-    if (this.opened || this.state === 'closed' || this.isDisposed()) throw new Error('WebChannel can only be opened once');
+    if (this.opened || this.state === 'closed') throw new Error('WebChannel can only be opened once');
     this.opened = true;
     notifyStatEvent(Stat.CONNECT_ATTEMPT);
     // Resolve synchronously so invalid URLs do not fail later in a microtask.
@@ -158,55 +119,31 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
     }
     this.shutdown();
     if (terminate) sendTerminate(terminate, this.options);
-    this.emit(new CloseEvent());
+    this.notify(handler => handler.channelClosed(this));
   }
-  halfClose(): never { throw new Error('Not implemented'); }
-  send(message: MessageData): void {
-    if (this.state === 'closed' || this.isDisposed()) throw new Error('Cannot send on a closed WebChannel');
-    if (message === null || (typeof message !== 'string' && typeof message !== 'object')) {
-      throw new TypeError('Only object or string messages are supported');
-    }
-    const map = typeof message === 'string' ? {[RAW_DATA_KEY]: message}
-      : this.options.sendRawJson ? {[RAW_DATA_KEY]: JSON.stringify(message)} : message as MessageMap;
-    this.queue.push(new QueuedMap(this.nextMapId++, map, typeof message === 'string' ? message : undefined));
+  sendMap(map: MessageMap, rawString?: string): void {
+    if (this.state === 'closed') throw new Error('Cannot send on a closed WebChannel');
+    this.queue.push(new QueuedMap(this.nextMapId++, map, rawString));
     if (this.state === 'open') this.ensureForward();
   }
-  override dispose(): void {
-    if (this.isDisposed()) return;
-    // Like the original wrapper, dispose does not dispatch CLOSE.
-    this.removeAllListeners();
-    this.close();
-    super.dispose();
+  getConcurrentRequestLimit(): number { return this.pool.getMaxSize(); }
+  getPendingRequestCount(): number { return this.pool.requests.size; }
+  getNonAckedMessageGap(): number {
+    const pending = this.getNonAckedMaps();
+    return pending.length ? this.nextMapId - pending.reduce((min, item) => Math.min(min, item.mapId), Infinity) : 0;
   }
-  getRuntimeProperties(): RuntimeProperties {
-    return {
-      getConcurrentRequestLimit: () => this.pool.getMaxSize(),
-      isSpdyEnabled: () => this.pool.getMaxSize() > 1,
-      getPendingRequestCount: () => this.pool.requests.size,
-      getNonAckedMessages: () => this.nonAcked().map(item => item.rawString ?? this.toMessage(item.map)),
-      getNonAckedMessageGap: () => {
-        const pending = this.nonAcked();
-        return pending.length ? this.nextMapId - pending.reduce((min, item) => Math.min(min, item.mapId), Infinity) : 0;
-      },
-      getHttpSessionId: () => this.httpSessionId,
-      getLastStatusCode: () => this.lastStatus,
-      getLastResponseHeaders: () => this.lastHeaders,
-      commit: callback => { this.flushCallback = callback; },
-    };
-  }
-  private isClosed(): boolean { return this.state === 'closed'; }
-  private toMessage(map: MessageMap): MessageData {
-    const value = map instanceof Map ? map.get(RAW_DATA_KEY) : map[RAW_DATA_KEY];
-    if (typeof value === 'string') return this.options.sendRawJson ? JSON.parse(value) as MessageData : value;
-    return map;
-  }
-  private nonAcked(): QueuedMap[] {
+  getHttpSessionId(): string | null { return this.httpSessionId; }
+  getLastStatusCode(): number { return this.lastStatus; }
+  getLastResponseHeaders(): Record<string, string> | undefined { return this.lastHeaders; }
+  setForwardChannelFlushCallback(callback: () => void): void { this.flushCallback = callback; }
+  isClosed(): boolean { return this.state === 'closed'; }
+  getNonAckedMaps(): QueuedMap[] {
     if (this.state === 'closed') return this.closedMessages;
     return [...this.pool.requests].flatMap(request => request.messages).concat(this.queue);
   }
-  private emit(event: WebChannelEvent): void {
-    // The old transport isolates application listener exceptions from HTTP processing.
-    try { this.dispatchEvent(event); } catch { /* the protocol must still make progress */ }
+  private notify(callback: (handler: WebChannelBaseHandler) => void): void {
+    // Application-facing adapters must not interrupt HTTP processing or cleanup.
+    try { callback(this.handler); } catch { /* the protocol must still make progress */ }
   }
   private makeUrl(back = false): URL {
     const uri = new URL(this.url, globalThis.location?.href);
@@ -223,11 +160,11 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
   }
   private requestHeaders(initial: boolean): Headers {
     const headers = {...this.headers};
-    if (this.options.clientProtocolHeaderRequired) headers[WebChannel.X_CLIENT_PROTOCOL] = 'webchannel';
+    if (this.options.clientProtocolHeaderRequired) headers[WebChannelConstants.X_CLIENT_PROTOCOL] = 'webchannel';
     if (initial) {
       Object.assign(headers, this.initHeaders);
-      if (this.options.messageContentType) headers[WebChannel.X_WEBCHANNEL_CONTENT_TYPE] = this.options.messageContentType;
-      if (this.options.clientProfile) headers[WebChannel.X_WEBCHANNEL_CLIENT_PROFILE] = this.options.clientProfile;
+      if (this.options.messageContentType) headers[WebChannelConstants.X_WEBCHANNEL_CONTENT_TYPE] = this.options.messageContentType;
+      if (this.options.clientProfile) headers[WebChannelConstants.X_WEBCHANNEL_CLIENT_PROFILE] = this.options.clientProfile;
     }
     return headers;
   }
@@ -260,7 +197,7 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
     uri.searchParams.set('RID', String(id));
     if (initial) {
       uri.searchParams.set('CVER', '22');
-      if (this.sessionParam) uri.searchParams.set(WebChannel.X_HTTP_SESSION_ID, this.sessionParam);
+      if (this.sessionParam) uri.searchParams.set(WebChannelConstants.X_HTTP_SESSION_ID, this.sessionParam);
       if (this.options.blockingHandshake) uri.searchParams.set('TYPE', 'init');
     } else {
       uri.searchParams.set('SID', this.sid);
@@ -328,7 +265,7 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
   }
   onHeaders(request: ChannelRequest): void {
     if (!this.pool.requests.has(request) || this.state !== 'opening' || !this.options.fastHandshake) return;
-    const response = request.getHeader(WebChannel.X_HTTP_INITIAL_RESPONSE);
+    const response = request.getHeader(WebChannelConstants.X_HTTP_INITIAL_RESPONSE);
     if (!response?.trim()) {
       request.fail(RequestError.UNKNOWN_SESSION_ID);
       return;
@@ -383,7 +320,7 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
         this.backRetries = 0;
         if (command === 'stop') this.fail(ChannelError.STOP);
         else if (command === 'close') this.close();
-        else if (command !== 'noop') this.emit(new MessageEvent(data));
+        else if (command !== 'noop') this.notify(handler => handler.channelHandleArray(this, data));
       }
     }
   }
@@ -397,12 +334,12 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
     this.hostPrefix = data[2] as string | null;
     this.version = typeof data[3] === 'number' ? data[3] : CHANNEL_VERSION;
     if (typeof data[5] === 'number' && data[5] > 0) this.backTimeout = 1.5 * data[5];
-    const protocol = request.getHeader(WebChannel.X_CLIENT_WIRE_PROTOCOL);
+    const protocol = request.getHeader(WebChannelConstants.X_CLIENT_WIRE_PROTOCOL);
     if (protocol) this.pool.applyClientProtocol(protocol);
-    if (this.sessionParam) this.httpSessionId = request.getHeader(WebChannel.X_HTTP_SESSION_ID);
+    if (this.sessionParam) this.httpSessionId = request.getHeader(WebChannelConstants.X_HTTP_SESSION_ID);
     this.handshakeRtt = Date.now() - request.startTime;
     this.state = 'open';
-    this.emit(new OpenEvent());
+    this.notify(handler => handler.channelOpened(this));
     if (this.state !== 'open') return; // close()/dispose() from the OPEN listener
     if (request.initialResponseDecoded) {
       this.pool.requests.delete(request);
@@ -498,13 +435,13 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
   private fail(error: number): void {
     if (this.state === 'closed') return;
     this.shutdown();
-    this.emit(new ErrorEvent(error));
-    this.emit(new CloseEvent());
+    this.notify(handler => handler.channelError(this, error));
+    this.notify(handler => handler.channelClosed(this));
     if (error === ChannelError.REQUEST_FAILED) testNetwork(this.options.networkTestUrl);
     else notifyStatEvent(Stat.ERROR_OTHER);
   }
   private shutdown(): void {
-    this.closedMessages = this.nonAcked();
+    this.closedMessages = this.getNonAckedMaps();
     this.state = 'closed';
     cancelTask(this.forwardTask);
     cancelTask(this.backTask);
@@ -515,11 +452,4 @@ export class WebChannel extends EventTarget<WebChannelEvent> implements RequestO
     this.queue = [];
     this.flushCallback = undefined;
   }
-}
-
-export interface WebChannelTransport {
-  createWebChannel(url: string, options?: WebChannelOptions): WebChannel;
-}
-export function createWebChannelTransport(): WebChannelTransport {
-  return {createWebChannel: (url, options) => new WebChannel(url, options)};
 }

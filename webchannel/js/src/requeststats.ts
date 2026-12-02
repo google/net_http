@@ -1,4 +1,8 @@
-/** Copyright The Closure Library Authors. SPDX-License-Identifier: Apache-2.0 */
+/**
+ * Copyright The Closure Library Authors.
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from imported_src/requeststats.js.
+ */
 import {ChannelEvent, EventTarget} from './events.js';
 
 export const Event = {

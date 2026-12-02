@@ -1,5 +1,9 @@
-/** Copyright The Closure Library Authors. SPDX-License-Identifier: Apache-2.0 */
-import {notifyStatEvent, Stat} from './stats.js';
+/**
+ * Copyright The Closure Library Authors.
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from imported_src/netutils.js.
+ */
+import {notifyStatEvent, Stat} from './requeststats.js';
 
 /** Diagnostics only: a failed channel is closed before this probe completes. */
 export function testNetwork(url?: string): void {
