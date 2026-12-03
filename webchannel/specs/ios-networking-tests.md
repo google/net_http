@@ -184,3 +184,72 @@ from HTTP/2.
     resulting recovery gap;
   - the outcome after suspension.
 - **Reporting:** report HTTP/3 results separately, next to the matching HTTP/2 results.
+
+## 10. Round 2: additional coverage
+
+Round 1 (§6–§9) is complete; see the
+[close-out summary](../benchmark/networking-failures/summary-2026-11-21.md). Round 2
+widens coverage where round 1 had gaps:
+- a cellular-only path;
+- a fixed AP with router-side loss;
+- per-attempt retry timing;
+- suspension timing;
+- more flapping runs;
+- device power modes;
+- partial loss;
+- long-lived channels;
+- a second device.
+
+The client is still unchanged: use the code on `main`.
+
+### 10.1 Common requirements
+
+- **Fixed AP:**
+  - Use one AP for all Wi-Fi trials. Forget the other networks on the phone so it
+    can't roam.
+  - Record per trial: the AP's BSSID, band and channel (e.g. from the router UI, or a
+    Wi-Fi scan before and after the trial).
+  - Record a LAN ping baseline (e.g. 120 ICMP echoes) to the AP at the start of each
+    session.
+- **Both protocols:**
+  - Run each case on HTTP/2 (`webchannel.sandbox.google.com`) and on HTTP/3
+    (`webchannel.googleapis.com`, §9).
+  - Report HTTP/3 results as "HTTP/3-started", with the protocol of each request.
+- **Repetitions:** at least 3 per case and protocol (10 for N5).
+- **Instrumentation, in addition to §4:**
+  - per back-channel attempt: start, end, status, `NSError` (if any),
+    `networkProtocolName`, `isReusedConnection`, and the local port;
+  - an `NWPathMonitor` trace (status, interfaces, `isExpensive`, `isConstrained`);
+  - app lifecycle notifications (`willResignActive`, `didEnterBackground`,
+    `willEnterForeground`, `didBecomeActive`), with timestamps.
+- **Interface state:** use `NWPathMonitor`, not `URLSessionTaskMetrics.isCellular`.
+  `isCellular` reads false on HTTP/3 even when the connection has migrated to cellular.
+- **Server change in progress:** the staging front end currently ends the first
+  back-channel GET of each session at about 60.7 s (round 1 item P1). A fix is being
+  deployed. Until N6 confirms it, ignore a transport error on the first GET at about
+  60 s.
+
+### 10.2 Cases
+
+| ID | Case | Method | Expected (current client) | Record |
+| --- | --- | --- | --- | --- |
+| N1 | **Cellular-only path:** T2 (50 s), T3 (90 s), T5 (250 s) blackholes, and T9 (10 s and 60 s outages) | Wi-Fi off, cellular on. Blackhole with a Network Link Conditioner profile applied to cellular. For T9, turn cellular data off and on. | As on Wi-Fi: detection 45 s after the last chunk; T2 resumes; T3 may get 400; T5 gives up at about 138–201 s (earlier if the path goes unsatisfied); T9 recovers at the next retry | Radio technology (LTE/5G), signal level, carrier; path changes; give-up and recovery times |
+| N2 | **Router-side blackhole on the fixed AP:** T5 ×3 and T3 ×3 | Drop all of the phone's traffic in both directions on the router or AP (e.g. a firewall rule for its MAC or IP). Then run the same cases with Network Link Conditioner on the same AP, for comparison. | Give-up at about 138–201 s. If `NWPathMonitor` reports unsatisfied during the loss, retries fail at once and the give-up is earlier (about 90–120 s). | Whether and when the path goes unsatisfied, for router-side loss vs. Network Link Conditioner |
+| N3 | **Time for each retry to fail in a blackhole** | 120 s idle-stream blackhole, ×5 per protocol | Retry 1 reuses the existing connection and fails after about 18–21 s (HTTP/2). Later retries open new connections and wait the full 45 s. HTTP/3: to be measured. | Per attempt: start, end, status/error, reused connection, local port, protocol |
+| N4 | **Suspension timing** | OS-verified suspension (as in round 1 T15) for 30, 60, 90 and 110 s | The session resumes when the last GET started less than about 113–128 s before resume. Otherwise 400. On resume, an overdue GET timeout may fire at once. | `willEnterForeground` time vs. timeout fire time vs. the first back-channel data; the age of the last GET at resume; outcome |
+| N5 | **Flapping, ×10 per protocol** | 3 cuts of about 5 s each, 10 s apart (airplane mode, or Wi-Fi off with cellular disabled) | Each cut uses up retries; some channels fail (round 1: 1–2 of 3 survived) | Survival rate, failure time, retries per cut |
+| N6 | **First-GET rotation after the server fix** | When notified on the PR: an idle channel for 180 s, ×3 per protocol, with a qlog for HTTP/3 (as in M6) | Every back-channel GET, including the first, ends cleanly at about 60 s. No reset; no `-1017` on HTTP/3. | End time, how each GET ended (FIN or reset), SDK log |
+| N7 | **Low Power Mode and Low Data Mode** | T2 (50 s) and T9 (10 s) with each mode on, ×3 per protocol | No change to WebChannel timers. iOS keep-alive or path behavior may differ. | Path flags (`isConstrained`), the HTTP/3 PING cadence (qlog), outcomes vs. round 1 |
+| N8 | **Partial loss and delay (not failures)** | Network Link Conditioner: 10% loss; 30% loss; 1000 ms delay. Idle stream and server streaming (T6 pattern), 5 min each. | No channel errors and no spurious timeouts (noops arrive every 30 s, within the 45 s timeout) | Any timeouts or retries, message gaps or duplicates, latency |
+| N9 | **Long-lived idle channel** | Idle stream for 30 min, ×2 per protocol | A GET rotation about every 60 s and no errors (only P1 until N6 passes) | Rotation times, errors, protocol changes |
+| N10 | **Second device or iOS version** (if available) | Repeat T2, T5, T9 (10 s), T12 and N4 (60 s) | Same as round 1 | Device model and iOS version; differences from round 1 |
+
+### 10.3 Reporting
+
+- **Location:** put results under `webchannel/benchmark/networking-failures/<date>/`,
+  with a `report.md`.
+- **Tables:** one per N case, with HTTP/2 and HTTP/3 columns, compared with the
+  matching round 1 results.
+- **Per trial:** include the AP identity (or the radio details for cellular).
+- **Deviations:** flag any deviation from the expected column, with the data that
+  shows it.

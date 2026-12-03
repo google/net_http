@@ -3,6 +3,11 @@
 **Start here:** the [2026-11-21 HTTP/3 results and close-out](summary-2026-11-21.md)
 (earlier: [2026-11-15 summary](summary-2026-11-15.md)).
 
+**Next:** [round 2 test cases (N1–N10)](../../specs/ios-networking-tests.md#10-round-2-additional-coverage),
+for more coverage: cellular-only, router-side loss on a fixed AP, retry timing,
+suspension timing, flapping, power modes, partial loss, long-lived channels, and a
+second device.
+
 [Buffalo-fixed priority repeats](2026-11-24/buffalo-fixed/report.md): six M6
 observations and six streaming h2/h3 handoffs after forgetting NEC and selecting
 Buffalo 5 GHz. No sustained approximately 1 s PINGs were reproduced; every
