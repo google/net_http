@@ -25,6 +25,8 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 
 #include "nghttp2_web_stream.h"
 
@@ -37,12 +39,17 @@ class H2Server {
   // Called once per accepted web-stream stream.  The callback owns no lifetime;
   // the stream is deleted by H2Server when the HTTP/2 stream closes.
   using StreamCallback = std::function<void(WebStream*)>;
+  using ErrorCallback = std::function<void(int)>;
 
   H2Server(event_base* base,
            int port);
   ~H2Server();
 
   bool Init();
+  void SetHost(std::string host) { host_ = std::move(host); }
+  void SetOnError(ErrorCallback cb) { on_error_ = std::move(cb); }
+  void StopAccepting();
+  void SetMaxConcurrentStreams(uint32_t count) { max_streams_ = count; }
   int GetPort() const;
   void SetOnStream(StreamCallback cb);
   void SetMaxConnections(size_t max_connections) { max_connections_ = max_connections; }
@@ -54,6 +61,7 @@ class H2Server {
   struct Session {
     struct Http2Stream {
       std::unordered_map<std::string, std::string> headers;
+      HttpHeaders request_headers;
       NGHTTP2WebStream* web_stream = nullptr;
     };
 
@@ -65,6 +73,7 @@ class H2Server {
 
     // Tracks received headers and active web-streams per HTTP/2 stream.
     std::unordered_map<int32_t, Http2Stream> incoming_streams;
+    bool transport_closed = false;
   };
 
   // libevent listener callbacks
@@ -79,6 +88,7 @@ class H2Server {
   // libevent bufferevent callbacks
   static void ReadCallback(bufferevent*,
                            void*);
+  static void WriteCallback(bufferevent*, void*);
   static void EventCallback(bufferevent*,
                             short,  // NOLINT(runtime/int)
                             void*);
@@ -129,10 +139,15 @@ class H2Server {
   event_base* base_;
 
   int port_;
+  std::string host_;
 
   evconnlistener* listener_;
 
   StreamCallback on_stream_;
+  ErrorCallback on_error_;
+  std::unordered_set<Session*> sessions_;
+  bool accepting_ = true;
+  uint32_t max_streams_ = 100;
 
   size_t max_connections_ = kDefaultMaxH2Connections;
   size_t active_sessions_count_ = 0;

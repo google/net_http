@@ -59,8 +59,11 @@ including cases where `wslay_event_recv()` returns zero.
 
 ### Flow Control and Listener Shutdown
 
-The following hooks are specific to `BufferEventWebStream`; they are not methods
-of the common `WebStream` interface or guarantees of the HTTP/2 implementation.
+`BufferedWebStream` extends `WebStream` with buffer and lifetime controls for
+asynchronous bindings. `BufferEventWebStream` implements them directly over its
+socket; h2c owners configure `NGHTTP2WebStream::SetTransport()` to connect them
+to their shared socket/session. The legacy HTTP/2 TLS owners do not configure
+these controls and are not exposed by the Python Runtime.
 
 | API | Responsibility |
 | --- | --- |
@@ -73,13 +76,21 @@ The Python runtime uses these hooks to implement receive credit and send/drain
 completion. Buffer budgets and cancellation policy belong to that runtime and
 its asyncio connection layer.
 
-`PlainServer::StopAccepting()` and `TlsServer::StopAccepting()` free the listener
+`PlainServer::StopAccepting()`, `TlsServer::StopAccepting()`, and
+`H2Server::StopAccepting()` free the listener
 and pending handshakes while retaining established streams. `SetOnError` installs
 a callback receiving the listener's socket error code, separately from stream
 errors. Without that
 callback, the legacy behavior exits the event base. The shared Python runtime
 installs a callback to stop the affected listener and report its failure without
 exiting the entire shared base.
+
+h2c sessions use manual receive windows. Paused streams buffer DATA within their
+advertised window without preventing receipt of WINDOW_UPDATE/control frames.
+The stream's output budget includes framed bytes, socket output, and pending
+END_STREAM. Session-close cleanup is deferred until nghttp2 callbacks return and
+successful output drains. `H2Server` tracks and destroys all accepted sessions;
+listener shutdown drops pending handshakes while retaining established streams.
 
 ---
 
@@ -98,7 +109,7 @@ exiting the entire shared base.
 * [`src/nghttp2_web_stream_test.cc`](src/nghttp2_web_stream_test.cc): Unit tests for HTTP/2 streaming framing.
 
 #### Handshake Engine
-* [`src/handshake.h`](src/handshake.h), [`src/handshake.cc`](src/handshake.cc): `ClientHandshake` and `ServerHandshake` process the HTTP/1.1 POST/200 exchange with `application/web-stream` and chunked bodies, then hand the transport to the stream framer. Handshake deadlines are cleared when the stream opens so they do not become idle-stream timeouts.
+* [`src/handshake.h`](src/handshake.h), [`src/handshake.cc`](src/handshake.cc): `ClientHandshake` and `ServerHandshake` process the HTTP/1.1 POST/200 exchange with `application/web-stream` and chunked bodies, then hand the transport to the stream framer. Application headers are validated with [`src/http_headers.h`](src/http_headers.h), sent by clients, and copied before draining the HTTP input. Accepted streams retain ordered request fields, including duplicates; h2c also maps `:authority` to `host`. Handshake deadlines are cleared when the stream opens so they do not become idle-stream timeouts.
 * [`src/handshake_test.cc`](src/handshake_test.cc): Handshake unit tests.
 
 #### Security & TLS Utilities

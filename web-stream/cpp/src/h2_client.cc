@@ -28,9 +28,11 @@
 
 H2Client::H2Client(event_base* base,
                    const std::string& host,
-                   int port)
+                   int port,
+                   const std::string& path)
     : base_(base),
       host_(host),
+      path_(path),
       port_(port),
       dns_base_(nullptr),
       session_(nullptr) {}
@@ -89,7 +91,7 @@ bool H2Client::Init() {
 
   bufferevent_setcb(bev,
                     ReadCallback,
-                    nullptr,
+                    WriteCallback,
                     EventCallback,
                     session_);
 
@@ -101,9 +103,10 @@ bool H2Client::Init() {
     return false;
   }
 
+  const int family = host_.find(':') == std::string::npos ? AF_INET : AF_INET6;
   int connect_rv = bufferevent_socket_connect_hostname(bev,
                                                        dns_base_,
-                                                       AF_INET,
+                                                       family,
                                                        host_.c_str(),
                                                        port_);
   if (connect_rv < 0) {
@@ -131,6 +134,11 @@ int H2Client::Stop() {
 }
 
 // ---- libevent bufferevent callbacks ----
+
+void H2Client::WriteCallback(bufferevent*, void* context) {
+  auto* sess = static_cast<Session*>(context);
+  if (sess->web_stream) sess->web_stream->OnWritable();
+}
 
 void H2Client::ReadCallback(bufferevent* bev,
                             void* ctx) {
@@ -216,27 +224,14 @@ void H2Client::EventCallback(bufferevent* bev,
   }
 
   if (what & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-    if (sess->web_stream) {
-      sess->web_stream->OnError();
-      delete sess->web_stream;
-      sess->web_stream = nullptr;
+    if (!sess->opened) {
+      sess->client->HandleSessionError(sess);
+      return;
     }
-
-    if (sess->h2session) {
-      nghttp2_session_del(sess->h2session);
-      sess->h2session = nullptr;
-    }
-
-    if (sess->client->on_error_) {
-      sess->client->on_error_();
-    }
-
-    bufferevent_free(bev);
-
-    if (sess->client->session_ == sess) {
-      sess->client->session_ = nullptr;
-    }
-    delete sess;
+    bufferevent_disable(bev, EV_READ | EV_WRITE);
+    if (sess->web_stream) sess->web_stream->OnTransportClosed();
+    evbuffer_drain(bufferevent_get_output(bev),
+                   evbuffer_get_length(bufferevent_get_output(bev)));
   }
 }
 
@@ -330,6 +325,7 @@ int H2Client::OnFrameRecvCallback(nghttp2_session* /*session*/,
       frame->headers.cat == NGHTTP2_HCAT_RESPONSE) {
     if (sess->response_status == 200) {
       if (sess->web_stream) {
+        sess->opened = true;
         if (sess->client->on_open_) {
           sess->client->on_open_(sess->web_stream);
         }
@@ -354,7 +350,7 @@ int H2Client::OnFrameRecvCallback(nghttp2_session* /*session*/,
   return 0;
 }
 
-int H2Client::OnDataChunkRecvCallback(nghttp2_session* session,
+int H2Client::OnDataChunkRecvCallback(nghttp2_session* /*session*/,
                                       uint8_t /*flags*/,
                                       int32_t stream_id,
                                       const uint8_t* data,
@@ -363,40 +359,17 @@ int H2Client::OnDataChunkRecvCallback(nghttp2_session* session,
   Session* sess = static_cast<Session*>(user_data);
 
   if (sess->web_stream && stream_id == sess->h2_stream_id) {
-    sess->web_stream->OnDataChunk(data,
-                                  len);
-
-    int send_rv = nghttp2_session_send(session);
-    if (send_rv < 0) {
-      VLOG(1) << "nghttp2_session_send() failed: "
-              << nghttp2_strerror(send_rv);
-
-      return NGHTTP2_ERR_CALLBACK_FAILURE;
-    }
+    sess->web_stream->OnDataChunk(data, len);
   }
 
   return 0;
 }
 
-int H2Client::OnStreamCloseCallback(nghttp2_session* /*session*/,
-                                    int32_t stream_id,
-                                    uint32_t error_code,
-                                    void* user_data) {
-  Session* sess = static_cast<Session*>(user_data);
-
-  if (sess->web_stream && stream_id == sess->h2_stream_id) {
-    if (error_code != NGHTTP2_NO_ERROR) {
-      VLOG(2) << "H2Client: Stream closed with error code: " << error_code;
-
-      sess->web_stream->OnError();
-    } else {
-      sess->web_stream->OnClose();
-    }
-
-    delete sess->web_stream;
-    sess->web_stream = nullptr;
-  }
-
+int H2Client::OnStreamCloseCallback(nghttp2_session*, int32_t stream_id,
+                                     uint32_t error_code, void* user_data) {
+  auto* sess = static_cast<Session*>(user_data);
+  if (sess->web_stream && stream_id == sess->h2_stream_id)
+    sess->web_stream->OnSessionClose(error_code);
   return 0;
 }
 
@@ -446,9 +419,16 @@ void H2Client::InitH2Session(Session* sess) {
   nghttp2_session_callbacks_set_on_stream_close_callback(cbs,
                                                          OnStreamCloseCallback);
 
-  int session_new_rv = nghttp2_session_client_new(&sess->h2session,
-                                                  cbs,
-                                                  sess);
+  nghttp2_option* options = nullptr;
+  if (nghttp2_option_new(&options) != 0) {
+    nghttp2_session_callbacks_del(cbs);
+    HandleSessionError(sess);
+    return;
+  }
+  nghttp2_option_set_no_auto_window_update(options, 1);
+  int session_new_rv = nghttp2_session_client_new2(&sess->h2session,
+                                                   cbs, sess, options);
+  nghttp2_option_del(options);
   nghttp2_session_callbacks_del(cbs);
   if (session_new_rv != 0) {
     VLOG(1) << "nghttp2_session_client_new() failed: " << nghttp2_strerror(session_new_rv);
@@ -484,7 +464,9 @@ void H2Client::InitH2Session(Session* sess) {
   }
 
   // Construct the :authority pseudo-header value (variable-length host:port).
-  std::string authority = host_ + ":" + std::to_string(port_);
+  std::string authority =
+      (host_.find(':') == std::string::npos ? host_ : "[" + host_ + "]") +
+      ":" + std::to_string(port_);
   nghttp2_nv authority_nv = {
       (uint8_t*)":authority",
       reinterpret_cast<uint8_t*>(const_cast<char*>(authority.data())),
@@ -494,13 +476,20 @@ void H2Client::InitH2Session(Session* sess) {
 
   // Submit the web-stream request.
   // The data provider uses stream user-data (set below) so source.ptr can remain null here.
-  nghttp2_nv hdrs[] = {
+  std::vector<nghttp2_nv> hdrs = {
       H2C_MAKE_NV(":method", "POST"),
-      H2C_MAKE_NV(":path", "/"),
+      H2C_MAKE_NV(":path", path_.c_str()),
       H2C_MAKE_NV(":scheme", "http"),
       authority_nv,
       H2C_MAKE_NV("content-type", "application/web-stream"),
   };
+
+  for (const auto& [name, value] : additional_headers_) {
+    hdrs.push_back({
+        reinterpret_cast<uint8_t*>(const_cast<char*>(name.data())),
+        reinterpret_cast<uint8_t*>(const_cast<char*>(value.data())),
+        name.size(), value.size(), NGHTTP2_NV_FLAG_NONE});
+  }
 
   nghttp2_data_provider2 data_prd;
   data_prd.source.ptr = nullptr;  // resolved via stream user-data below
@@ -508,8 +497,8 @@ void H2Client::InitH2Session(Session* sess) {
 
   int32_t stream_id = nghttp2_submit_request2(sess->h2session,
                                               nullptr,
-                                              hdrs,
-                                              5,
+                                              hdrs.data(),
+                                              hdrs.size(),
                                               &data_prd,
                                               nullptr);
   if (stream_id < 0) {
@@ -534,6 +523,14 @@ void H2Client::InitH2Session(Session* sess) {
 
     return;
   }
+
+  sess->web_stream->set_path(path_);
+  sess->web_stream->SetTransport(sess->bev, [sess] {
+    auto* stream = sess->web_stream;
+    sess->web_stream = nullptr;
+    nghttp2_session_set_stream_user_data(sess->h2session, sess->h2_stream_id, nullptr);
+    delete stream;
+  });
 
   // Register the stream object as stream user-data so DataSourceReadCallback
   // can find it.  This must happen before nghttp2_session_send().

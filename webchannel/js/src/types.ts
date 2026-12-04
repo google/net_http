@@ -13,6 +13,7 @@ export interface XmlHttpFactory {
   createInstance(): XMLHttpRequest;
 }
 
+/** TypeScript counterpart of goog.net.WebChannel.Options. */
 export interface WebChannelOptions {
   /** These objects remain mutable for changing headers/params after open(). */
   messageHeaders?: Headers;
@@ -53,6 +54,7 @@ export interface WebChannelOptions {
   enableOriginTrials?: boolean;
 }
 
+/** TypeScript counterpart of goog.net.WebChannel.RuntimeProperties. */
 export interface RuntimeProperties {
   getConcurrentRequestLimit(): number;
   isSpdyEnabled(): boolean;

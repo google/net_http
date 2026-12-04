@@ -24,6 +24,8 @@
 #include <memory>
 #include <string>
 
+#include "http_headers.h"
+
 constexpr size_t kDefaultMaxHeaderSize = 64 * 1024;       // 64 KB
 constexpr int kDefaultHandshakeTimeoutSeconds = 10;    // 10 seconds
 
@@ -35,7 +37,9 @@ class ClientHandshake {
   ClientHandshake(bufferevent* bev, OnOpenCallback on_open, OnErrorCallback on_error,
                   size_t max_header_size = kDefaultMaxHeaderSize,
                   int timeout_seconds = kDefaultHandshakeTimeoutSeconds,
-                  const std::string& path = "/");
+                  const std::string& path = "/",
+                  HttpHeaders additional_headers = {},
+                  const std::string& authority = "localhost");
   ~ClientHandshake();
 
   void Start();
@@ -55,16 +59,25 @@ class ClientHandshake {
   size_t max_header_size_;
   int timeout_seconds_;
   std::string path_;
+  HttpHeaders additional_headers_;
+  std::string authority_;
 };
 
 class ServerHandshake {
  public:
   using OnOpenCallback = std::function<void(bufferevent*, const std::string& path)>;
   using LegacyOnOpenCallback = std::function<void(bufferevent*)>;
+  using RequestOnOpenCallback =
+      std::function<void(bufferevent*, const std::string&, const HttpHeaders&)>;
   using OnErrorCallback = std::function<void()>;
   using CleanupCallback = std::function<void(ServerHandshake*)>;
 
   ServerHandshake(bufferevent* bev, OnOpenCallback on_open, OnErrorCallback on_error,
+                  CleanupCallback cleanup = nullptr,
+                  size_t max_header_size = kDefaultMaxHeaderSize,
+                  int timeout_seconds = kDefaultHandshakeTimeoutSeconds);
+
+  ServerHandshake(bufferevent* bev, RequestOnOpenCallback on_open, OnErrorCallback on_error,
                   CleanupCallback cleanup = nullptr,
                   size_t max_header_size = kDefaultMaxHeaderSize,
                   int timeout_seconds = kDefaultHandshakeTimeoutSeconds);
@@ -89,7 +102,7 @@ class ServerHandshake {
 
   bufferevent* bev_;
 
-  OnOpenCallback on_open_;
+  RequestOnOpenCallback on_open_;
   OnErrorCallback on_error_;
   CleanupCallback cleanup_;
   size_t max_header_size_;

@@ -43,10 +43,14 @@ class H2Client {
 
   H2Client(event_base* base,
            const std::string& host,
-           int port);
+           int port,
+           const std::string& path = "/");
   ~H2Client();
 
   bool Init();
+  void SetAdditionalHeaders(HttpHeaders headers) {
+    additional_headers_ = NormalizeAdditionalHeaders(std::move(headers));
+  }
 
   void SetOnOpen(OpenCallback cb);
   void SetOnError(ErrorCallback cb);
@@ -68,11 +72,13 @@ class H2Client {
 
     // HTTP response status code received for h2_stream_id (0 = not yet seen).
     int response_status;
+    bool opened = false;
   };
 
   // libevent bufferevent callbacks
   static void ReadCallback(bufferevent*,
                            void*);
+  static void WriteCallback(bufferevent*, void*);
   static void EventCallback(bufferevent*,
                             short,  // NOLINT(runtime/int)
                             void*);
@@ -122,6 +128,8 @@ class H2Client {
   event_base* base_;
 
   std::string host_;
+  std::string path_;
+  HttpHeaders additional_headers_;
   int port_;
 
   evdns_base* dns_base_;

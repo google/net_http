@@ -17,9 +17,12 @@
 #ifndef WEB_STREAM_CPP_SRC_WEB_STREAM_H_
 #define WEB_STREAM_CPP_SRC_WEB_STREAM_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
+
+#include "http_headers.h"
 
 // WebStream is the common interface for all web-stream implementations.
 //
@@ -66,6 +69,29 @@ class WebStream {
     static const std::string empty;
     return empty;
   }
+
+  const HttpHeaders& request_headers() const { return request_headers_; }
+  void set_request_headers(HttpHeaders headers) {
+    request_headers_ = std::move(headers);
+  }
+
+ private:
+  HttpHeaders request_headers_;
+};
+
+// Event-loop-only buffer and lifetime controls used by asynchronous bindings.
+// Keeping this separate leaves custom WebStream implementations unchanged.
+class BufferedWebStream : public WebStream {
+ public:
+  virtual void SetReadEnabled(bool enabled) = 0;
+  virtual void SetMaxMessageSize(size_t bytes) = 0;
+  virtual size_t PendingWriteBytes() const = 0;
+  virtual void SetWriteLowWatermark(size_t bytes) = 0;
+  virtual void SetOnWritable(std::function<void()> callback) = 0;
+  virtual void SetOnDestroy(std::function<void()> callback) = 0;
+  // A peer reset forbids further writes, but buffered inbound data may remain.
+  virtual bool IsReset() const { return false; }
+  virtual void Abort() = 0;
 };
 
 #endif  // WEB_STREAM_CPP_SRC_WEB_STREAM_H_

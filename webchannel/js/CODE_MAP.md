@@ -18,13 +18,16 @@ Closure artifact is an input to the TypeScript build.
 | --- | --- |
 | `src/index.ts` | Package entry point and public exports |
 | `src/types.ts` | Options, messages, native XHR factory, runtime properties |
-| `src/webchannel.ts` | Public channel, handshake, forward/backchannel state, retry and shutdown |
-| `src/request.ts` | One HTTP operation, watchdog, incremental XHR/Fetch receive, best-effort termination |
-| `src/wire.ts` | v8 message maps, queue offsets and incremental length-prefixed framing |
-| `src/pool.ts` | Forward request pool: one slot initially, configurable multiplexed limit |
+| `src/webchannelbase.ts` | Protocol state, handshake, forward/backchannel coordination, retries and shutdown; raw Handler callbacks |
+| `src/webchannelbasetransport.ts` | Public WebChannel wrapper: message conversion, events, disposal, runtime properties and factory function |
+| `src/webchannelconstants.ts` | Protocol header constants shared by the core and public API |
+| `src/channelrequest.ts` | One HTTP operation, watchdog, incremental length-prefixed framing and XHR/Fetch receive, best-effort termination |
+| `src/wire.ts` | Shared wire constants and queued-message data structure, corresponding to `imported_src/wire.js` |
+| `src/wirev8.ts` | v8 message-map codec and queue offsets, corresponding to `imported_src/wirev8.js` |
+| `src/forwardchannelrequestpool.ts` | Forward request pool: one slot initially, configurable multiplexed limit |
 | `src/events.ts` | Typed `listen` / `listenOnce`, listener removal and disposal |
-| `src/stats.ts` | Shared statistics target, reachability and timing events |
-| `src/network.ts` | Network diagnostic probe after a request failure |
+| `src/requeststats.ts` | Shared statistics target, reachability and timing events |
+| `src/netutils.ts` | Network diagnostic probe after a request failure |
 | `lib/` | Ignored tsdown output: ESM modules, generated declarations, source/declaration maps |
 | `tsdown.config.ts` | Distribution build: ESM only, ES2022, neutral platform, preserved module boundaries |
 | `test/` | Legacy comparisons, deterministic protocol/lifecycle tests, Fetch and real HTTP tests |
@@ -353,18 +356,57 @@ stateDiagram-v2
 | Historical source | TypeScript replacement / disposition |
 | --- | --- |
 | `channel.js` | Typed `RequestObserver`, options and runtime interfaces; the internal Closure extension interface is not public |
-| `webchannelbase.js` | State machine and scheduling in `webchannel.ts` |
-| `webchannelbasetransport.js` | Public class, message/error events and runtime properties in `webchannel.ts` |
-| `channelrequest.js` | Native request, framing integration, watchdog and termination in `request.ts` |
-| `wire.js`, `wirev8.js` | Typed codec and queued messages in `wire.ts` |
-| `forwardchannelrequestpool.js` | Native Set-based pool in `pool.ts` |
-| `requeststats.js` | Shared typed event target and the same event constants in `stats.ts`; Closure execution hooks were internal and are not exposed |
-| `netutils.js` | Bounded diagnostic probe in `network.ts`, with single completion on timeout |
-| `connectionstate.js` | Unused legacy handshake/buffering-result container; active fields live directly on the channel |
+| `webchannelbase.js` | State machine, scheduling and Handler boundary in `webchannelbase.ts` |
+| `webchannelbasetransport.js` | Public wrapper, message/error events and runtime properties in `webchannelbasetransport.ts` |
+| `channelrequest.js` | Native request, framing integration, watchdog and termination in `channelrequest.ts` |
+| `wire.js` | Shared constants and queued messages in `wire.ts` |
+| `wirev8.js` | Typed message-map codec in `wirev8.ts` |
+| `forwardchannelrequestpool.js` | Native Set-based pool in `forwardchannelrequestpool.ts` |
+| `requeststats.js` | Shared typed event target and the same event constants in `requeststats.ts`; Closure execution hooks were internal and are not exposed |
+| `netutils.js` | Bounded diagnostic probe in `netutils.ts`, with single completion on timeout |
+| `connectionstate.js` | Unused legacy handshake/buffering-result container omitted; the streaming/proxy algorithm keeps its own active flags in `webchannelbase.ts` |
 | `environment.js` | No replacement: expired origin-trial code was disabled by the imported build's `ALLOW_ORIGIN_TRIAL_FEATURES=false` |
 | `webchanneldebug.js` | No Closure logger or payload logging; `disableRedact` is accepted but has no effect |
 | `testing/fakewebchannel.js` | Retained reference mock; current tests inject native XHR/Fetch and exercise the actual protocol |
 | `tests/*` | Original Closure/Jasmine suites retained; not runnable via the new npm test command and not counted as port validation |
+
+`WebChannelOptions` in `types.ts` corresponds to Closure's
+`goog.net.WebChannel.Options`; that file also contains message, runtime-property
+and native-XHR-factory types. `netutils.ts`, `requeststats.ts`,
+`forwardchannelrequestpool.ts` and `channelrequest.ts` use the imported JS module
+names to make comparison easier; the renames have no protocol significance.
+`wire.ts` and `wirev8.ts` follow the original module boundary; the incremental
+`ChunkDecoder` belongs to `channelrequest.ts`, where the original
+`channelrequest.js` handled framing.
+
+`webchannelbase.ts` contains the internal protocol class. It accepts maps,
+coordinates requests and reports open/raw-data/error/close through a typed
+`WebChannelBaseHandler`. It neither extends EventTarget nor constructs public
+channel events. Handler exceptions are isolated so cleanup and protocol work
+can continue. HTTP request observer callbacks belong to this core.
+
+`webchannelbasetransport.ts` contains the public `WebChannel` EventTarget wrapper.
+It converts object/string messages to maps, converts raw received data into
+public events (including metadata/headers), delegates protocol operations, and
+adapts runtime properties. Disposal removes listeners before closing the core,
+so it still suppresses CLOSE delivery and cancels all protocol resources. The
+transport factory remains a function; no additional factory class or backend
+hierarchy is introduced. `webchannelconstants.ts` shares header names without
+making the core depend on the public wrapper. Package-root exports and the
+constructor/open/send/close/dispose/runtime APIs remain the same.
+
+`webchanneldebug.js` was omitted rather than renamed or absorbed by telemetry.
+Request/response/state/exception logging and payload redaction have no
+replacement; `disableRedact` is accepted but has no effect. Statistics and
+reachability events in `requeststats.ts` remain separate from those debug logs.
+
+`connectionstate.js` is not the channel lifecycle state enum. It contains only
+nullable `handshakeResult` and `bufferingProxyResult` fields. In the imported
+production source, WebChannelBase constructs/stores the container and returns
+it from a getter, but does not read or update either field. Those unused fields
+were not ported. Actual handshake handling, streaming mode and buffering-proxy
+detection remain implemented in `webchannelbase.ts`; its `state` field independently
+tracks init/opening/open/closed.
 
 `halfClose()` remains unimplemented and throws. `requestRefreshThresholds` was
 already unused in `imported_src`; it is accepted but has no effect. Binary wire
@@ -528,6 +570,11 @@ provenance have not been established by these tests.
   or legacy fixtures. This test relies on npm being available.
 - `npm run typecheck` checks both the library and the actual browser demo under
   strict TypeScript settings. `npm run build` in `demo/` bundles the new source.
+
+`test/webchannelbase.test.cjs` exercises the protocol core directly with Handler
+callbacks, without the public wrapper: raw metadata, acknowledgements and map
+identity, exception isolation, and callback-triggered close. Public event and
+message conversion remains covered by the existing comparison/lifecycle suites.
 
 The local HTTP peer is a protocol fixture, not the production server. Browser
 XHR is exercised with an injected XHR in the comparison/regression suites.

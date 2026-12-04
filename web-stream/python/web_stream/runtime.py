@@ -140,6 +140,14 @@ def _error(payload):
     return WebStreamError(code, detail)
 
 
+def validate_http_version(http_version, tls):
+    if http_version not in ("1.1", "2"):
+        raise ValueError('http_version must be "1.1" or "2"')
+    if tls and http_version == "2":
+        raise ValueError("HTTP/2 currently supports plaintext (h2c) only")
+    return http_version == "2"
+
+
 class Runtime:
     """Own one native event loop and worker; use with ``async with Runtime()``.
 
@@ -244,7 +252,8 @@ class Runtime:
         elif kind == "open" and number:
             server = self._objects.get(number)
             if server is not None:
-                server._accept(identifier, payload)
+                path, headers = payload
+                server._accept(identifier, path, headers)
             else:
                 self._discard(identifier)
         elif kind == "listener_error":
@@ -256,7 +265,7 @@ class Runtime:
             if connection is None:
                 return
             if kind == "open":
-                connection.path = payload or "/"
+                connection.path = payload[0] or "/"
             elif kind == "message":
                 connection._feed_message(number, payload)
             elif kind == "terminal":

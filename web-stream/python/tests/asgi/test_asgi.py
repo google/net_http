@@ -431,6 +431,24 @@ class TestASGIIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(runtime._objects)
         self.assertFalse(runtime._futures)
 
+    async def test_h2c_scope_path_and_echo(self):
+        async def app(scope, receive, send):
+            self.assertEqual(scope["http_version"], "2")
+            self.assertEqual(scope["scheme"], "ws")
+            self.assertEqual(scope["path"], "/café")
+            self.assertEqual(scope["query_string"], b"x=%2F&x=2")
+            self.assertEqual(await receive(), {"type": "websocket.connect"})
+            await send({"type": "websocket.accept"})
+            event = await receive()
+            await send({"type": "websocket.send", "bytes": event["bytes"]})
+
+        async with ASGIWebSocketAdapter(app).create_server(
+                0, host="127.0.0.1", http_version="2") as server:
+            async with connect(f"webstream://127.0.0.1:{server.port}/caf%C3%A9?x=%2F&x=2",
+                               http_version="2") as conn:
+                await conn.send_binary(b"h2c ASGI")
+                self.assertEqual(await asyncio.wait_for(conn.recv(), 2), b"h2c ASGI")
+
 
 
 if __name__ == "__main__":

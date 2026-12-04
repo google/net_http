@@ -23,7 +23,8 @@ the client still speaks web-stream on the wire.
 | Application requirement | Current behavior |
 | --- | --- |
 | Text/binary WebSocket routes, routing and path/query dependencies | Supported through the app's usual routing and middleware. |
-| Request headers/cookies, Origin/Host checks, peer address authentication | Native request information is unavailable; scopes have empty headers and `None` addresses. Middleware/dependency execution does not establish compatibility with these authentication schemes. |
+| Request headers/cookies, Origin/Host checks | Request headers reach the normal ASGI interfaces, including duplicate fields; the client can supply `additional_headers`. The application owns validation/authentication. |
+| Peer address authentication | Peer/listener addresses remain unavailable (`None`). |
 | Accept/reject during the HTTP handshake | The handshake is already complete before the app runs. A rejection closes the established stream; HTTP denial responses are unavailable. |
 | Selected subprotocols, accept headers, extensions | No subprotocols or extensions advertised; nonempty accept headers or a selected subprotocol raise `ValueError`. |
 | WebSocket close codes/reasons sent to the peer | Unavailable; locally recorded codes/reasons are not transmitted. |
@@ -91,7 +92,7 @@ With multiple host workers, each worker creates a listener: allocate distinct
 ports or arrange external routing; a shared fixed web-stream port is not
 automatically supported. No Uvicorn plugin or shared HTTP listener is installed.
 The experimental adapter's compatibility limits below still apply, including
-missing headers/cookies and unsupported handshake negotiation.
+missing peer addresses and unsupported handshake negotiation.
 
 Migration from the previous FastAPI helper:
 
@@ -182,10 +183,16 @@ Compatibility boundaries:
   established web-stream; it cannot return HTTP 403. HTTP denial-response
   extensions are not advertised or supported.
 - Path decoding, raw path, and query bytes come from the request target. Request
-  headers, peer/listener addresses, and offered subprotocols are not currently
-  exposed by the native connection API. Scopes use empty `headers` and
-  `subprotocols`, and `None` addresses. Header/cookie authentication, Origin/Host
-  checks, and subprotocol-dependent apps therefore cannot be assumed compatible.
+  headers are passed as lowercase name/value byte pairs, preserving duplicates
+  and order. HTTP/2 pseudo-headers are removed and `:authority` becomes `host`.
+  `web_stream.connect(..., additional_headers={"Authorization": "Bearer ..."})`
+  can supply authentication headers or Cookie; FastAPI/Starlette handlers use
+  their normal `websocket.headers` and `websocket.cookies` interfaces. Validation
+  remains the application's responsibility. Authentication rejection closes the
+  established stream; it does not return an HTTP 401/403 response.
+  Peer/listener addresses and offered subprotocols remain unavailable: scopes
+  use empty `subprotocols` and `None` addresses. Peer-address authentication and
+  subprotocol-dependent apps therefore cannot be assumed compatible.
   Nonempty accept headers and any selected subprotocol raise `ValueError` rather
   than being silently discarded. The `ws`/`wss` scheme describes the compatibility
   interface, not the wire protocol. No extensions are advertised.

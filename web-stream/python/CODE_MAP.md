@@ -9,8 +9,8 @@ see the [C++ code map](../cpp/CODE_MAP.md) for framing and transport internals.
 
 ## Architecture and Thread Boundaries
 
-The asyncio API currently uses HTTP/1.1 plain/TLS transports. The C++ HTTP/2
-implementations are not exposed by this Runtime.
+The asyncio API defaults to HTTP/1.1 plain/TLS and supports explicit plaintext
+HTTP/2 (`http_version="2"`, h2c prior knowledge). HTTP/2 TLS remains unexposed.
 
 ```text
 asyncio thread
@@ -20,8 +20,8 @@ asyncio thread
 
 libevent worker (one per Runtime)
   NativeRuntime::Wake() -> client/listener setup or stream operations
-    -> PlainClient/TlsClient, PlainServer/TlsServer
-    -> BufferEventWebStream (framing, read/write notifications)
+    -> PlainClient/TlsClient/H2Client, PlainServer/TlsServer/H2Server
+    -> BufferedWebStream controls over BufferEventWebStream or NGHTTP2WebStream
   NativeRuntime::Emit() -> acquire GIL -> Python delivery callback
 
 asyncio thread
@@ -34,6 +34,13 @@ Futures, connection registries, and handler tasks belong to the owning asyncio
 loop. The GIL is released during native `run()` and acquired for event delivery;
 waiting for a send result suspends its coroutine rather than the asyncio thread.
 
+The h2c client opens one HTTP/2 stream per TCP connection. h2c owners disable
+automatic WINDOW_UPDATE and return credit as wslay consumes DATA. Receive pause
+stops message parsing while control frames continue; deferred notifications
+resume parsing and report socket drain. Native streams remain alive through
+END_STREAM output drain. The Runtime keeps a separate native pointer for cleanup
+after transport failure, when the pointer permitting operations is already null.
+
 ## Files and Responsibilities
 
 | File | Main symbols and responsibility |
@@ -42,7 +49,7 @@ waiting for a send result suspends its coroutine rather than the asyncio thread.
 | [web_stream/runtime.py](web_stream/runtime.py) | `Runtime` owns the worker and native runtime, allocates identifiers, tracks objects/Futures, and dispatches native events. `Limits` validates byte budgets; `resolve_limits` normalizes all configuration into `_FlowLimits`. `WebStreamError` carries stage/detail; `finish_cleanup` protects cleanup against repeated cancellation. |
 | [web_stream/exceptions.py](web_stream/exceptions.py) | Public normal/failure termination errors, native stage/detail errors, and receive concurrency errors. |
 | [web_stream/connection.py](web_stream/connection.py) | Shared `Connection` behavior: send serialization, receive credit return, persistent terminal notifications, opcode-preserving `Message`, text/bytes convenience methods, EOF/drain/close/abort, and native release. |
-| [web_stream/client.py](web_stream/client.py) | `WebStreamConnection` acquires a Runtime and opens a native client under an optional deadline. `connect()` supports awaiting, async context management, and retry iteration; failed/cancelled entry aborts and releases the client. |
+| [web_stream/client.py](web_stream/client.py) | `WebStreamConnection` acquires a Runtime and opens a native client under an optional deadline. `connect()` validates/snapshots `additional_headers` before networking and supports awaiting, async context management, and retry iteration; failed/cancelled entry aborts and releases the client. |
 | [web_stream/server.py](web_stream/server.py) | `WebStreamServer` manages the listener, accepted connections, handler tasks, exception reporting, and shutdown. `WebStreamServerConnection` uses the common connection behavior. Custom connection classes receive `(runtime, identifier, path, *, limits, close_timeout)`. |
 | [web_stream/fastapi.py](web_stream/fastapi.py) | `mount_web_stream` exposes FastAPI WebSocket routes through `ASGIWebSocketAdapter`, composing the app's lifespan to share state and order listener startup/handler shutdown. `WebStreamRouter` and `WebStreamSession` remain legacy standalone helpers. |
 | [web_stream/asgi.py](web_stream/asgi.py) | Experimental `ASGIWebSocketAdapter` invokes an ASGI 3 app with WebSocket scopes over established streams. Maps text/binary and termination, validates event ordering, closes on app exit, and leaves lifespan to the host. Transport compatibility limits are documented in the [ASGI guide](docs/asgi.md). |

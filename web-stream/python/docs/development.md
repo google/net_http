@@ -66,6 +66,7 @@ run them from `web-stream/python` using the same virtual environment:
 
 ```bash
 python examples/echo.py
+python examples/headers.py
 python examples/metadata.py
 python examples/half_close.py
 python examples/reconnect.py

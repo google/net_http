@@ -18,10 +18,13 @@
 #define WEB_STREAM_CPP_SRC_NGHTTP2_WEB_STREAM_H_
 
 #include <event2/buffer.h>
+#include <event2/bufferevent.h>
+#include <event2/event.h>
 #include <nghttp2/nghttp2.h>
 
 #include <functional>
 #include <string>
+#include <utility>
 
 #include "web_stream.h"
 
@@ -41,7 +44,7 @@ struct wslay_event_on_frame_recv_start_arg;
 //
 // The public API mirrors BufferEventWebStream so callers can switch transports with
 // minimal changes.
-class NGHTTP2WebStream : public WebStream {
+class NGHTTP2WebStream : public BufferedWebStream {
  public:
   // session  : the nghttp2 session that owns this stream (not transferred).
   // stream_id: HTTP/2 stream identifier.
@@ -64,6 +67,25 @@ class NGHTTP2WebStream : public WebStream {
   // Signal EOF on the outbound HTTP/2 DATA stream by setting END_STREAM.
   // Returns 0 on success, or -1 if Close() has already been called.
   int Close() override;
+
+  void SetReadEnabled(bool enabled) override;
+  void SetMaxMessageSize(size_t bytes) override;
+  size_t PendingWriteBytes() const override;
+  void SetWriteLowWatermark(size_t bytes) override;
+  void SetOnWritable(std::function<void()> callback) override;
+  void SetOnDestroy(std::function<void()> callback) override;
+  void Abort() override;
+  bool IsReset() const override { return reset_ || failed_; }
+  const std::string& path() const override { return path_; }
+  void set_path(std::string path) { path_ = std::move(path); }
+
+  // The session must disable automatic WINDOW_UPDATE; consumption follows the
+  // wslay parser. The session owns both the socket and this stream. Cleanup waits
+  // nghttp2 has returned and socket output has drained, including END_STREAM.
+  void SetTransport(bufferevent* bev, std::function<void()> cleanup);
+  void OnWritable();
+  void OnSessionClose(uint32_t error_code);
+  void OnTransportClosed();
 
   int32_t stream_id() const { return stream_id_; }
 
@@ -97,6 +119,7 @@ class NGHTTP2WebStream : public WebStream {
   bool is_server_;
   // Set by Close(); causes ReadSendData() to set NGHTTP2_DATA_FLAG_EOF.
   bool close_pending_ = false;
+  bool eof_submitted_ = false;
   bool close_fired_ = false;
   bool in_message_ = false;
   wslay_event_context* ctx_;
@@ -104,6 +127,22 @@ class NGHTTP2WebStream : public WebStream {
   MessageCallback on_message_;
   CloseCallback on_close_;
   ErrorCallback on_error_;
+
+  bufferevent* bev_ = nullptr;
+  event* notify_ = nullptr;
+  bool read_enabled_ = true;
+  bool receive_eof_ = false;
+  bool session_closed_ = false;
+  bool failed_ = false;
+  bool reset_ = false;
+  std::string path_;
+  std::function<void()> cleanup_;
+  std::function<void()> on_writable_;
+  std::function<void()> on_destroy_;
+
+  static void NotifyCallback(evutil_socket_t, short, void* context);
+  void ProcessInput();
+  void ScheduleNotify();
 
   // wslay callbacks
   static ssize_t WslayRecvCallback(wslay_event_context*,

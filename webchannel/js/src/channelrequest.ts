@@ -4,8 +4,8 @@
  * Native HTTP and framing replacement for imported_src/channelrequest.js.
  */
 import type {Headers, WebChannelOptions} from './types.js';
-import {ChunkDecoder, type QueuedMap} from './wire.js';
-import {notifyServerReachabilityEvent as reach, notifyStatEvent, ServerReachability, Stat} from './stats.js';
+import type {QueuedMap} from './wire.js';
+import {notifyServerReachabilityEvent as reach, notifyStatEvent, ServerReachability, Stat} from './requeststats.js';
 
 export enum RequestError {
   STATUS = 0, NO_DATA = 1, TIMEOUT = 2, UNKNOWN_SESSION_ID = 3, BAD_DATA = 4,
@@ -15,6 +15,33 @@ export interface RequestObserver {
   onChunk(request: ChannelRequest, chunk: string): void;
   onFirstByte(request: ChannelRequest): void;
   onComplete(request: ChannelRequest): void;
+}
+
+/** Chunk lengths count JavaScript UTF-16 code units, not UTF-8 bytes. */
+export class ChunkDecoder {
+  private buffer = '';
+  private received = false;
+  push(text: string, onChunk: (chunk: string) => void, isActive = () => true): void {
+    this.received ||= text.length > 0;
+    this.buffer += text;
+    while (isActive() && this.buffer.length > 0) {
+      const newline = this.buffer.indexOf('\n');
+      if (newline === -1) return;
+      const header = this.buffer.slice(0, newline);
+      // Reject negative/fractional/infinite sizes instead of looping or slicing backwards.
+      if (!/^\d+$/.test(header)) throw new Error('Invalid WebChannel chunk length');
+      const size = Number(header);
+      if (!Number.isSafeInteger(size)) throw new Error('Invalid WebChannel chunk length');
+      const end = newline + 1 + size;
+      if (end > this.buffer.length) return;
+      const chunk = this.buffer.slice(newline + 1, end);
+      this.buffer = this.buffer.slice(end);
+      onChunk(chunk);
+    }
+  }
+  finish(): 'ok' | 'empty' | 'incomplete' {
+    return this.buffer.length ? 'incomplete' : this.received ? 'ok' : 'empty';
+  }
 }
 
 export class ChannelRequest {
