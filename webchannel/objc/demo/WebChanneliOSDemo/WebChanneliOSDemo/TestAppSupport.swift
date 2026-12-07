@@ -86,7 +86,7 @@ final class TestAppLogger: NSObject, WCLogger, @unchecked Sendable {
 /// Custom WCSupport implementation providing the custom TestAppLogger and forwarding to WCDefaultSupport.
 final class TestAppSupport: NSObject, WCSupport, @unchecked Sendable {
   private let defaultSupport: WCDefaultSupport
-  private let transportDecorator: NetworkFailureHTTP3Decorator?
+  private let transportDecorator: NetworkFailureTransportDecorator?
   private let experimentFetcherService: GTMSessionFetcherService?
   private var invalidationObserver: NSObjectProtocol?
   private let metricsLock = NSLock()
@@ -101,10 +101,12 @@ final class TestAppSupport: NSObject, WCSupport, @unchecked Sendable {
 
   init(service: WebChannelService?) {
     self.customLogger = TestAppLogger(service: service)
-    if NetworkFailureLog.enabled && ProcessInfo.processInfo.environment["NETTEST_HTTP3"] == "1" {
+    let useHTTP3 = ProcessInfo.processInfo.environment["NETTEST_HTTP3"] == "1"
+    let logTransport = ProcessInfo.processInfo.environment["NETTEST_TRANSPORT_LOG"] == "1"
+    if NetworkFailureLog.enabled && (useHTTP3 || logTransport) {
       let fetcherService = GTMSessionFetcherService()
       fetcherService.cookieStorage = GTMSessionCookieStorage()
-      let decorator = NetworkFailureHTTP3Decorator()
+      let decorator = NetworkFailureTransportDecorator(assumeHTTP3: useHTTP3)
       fetcherService.addDecorator(decorator)
       self.transportDecorator = decorator
       self.experimentFetcherService = fetcherService
@@ -275,9 +277,16 @@ enum NetworkFailureQlog {
   }
 }
 
-/// Changes only protocol discovery for opted-in experiments; h3 adoption must be
-/// established separately from URLSession transaction metrics.
-private final class NetworkFailureHTTP3Decorator: NSObject, GTMFetcherDecoratorProtocol {
+/// Logs transport failures for opted-in experiments and optionally hints h3.
+/// Actual protocol use must be established from URLSession transaction metrics.
+private final class NetworkFailureTransportDecorator: NSObject, GTMFetcherDecoratorProtocol {
+  private let assumeHTTP3: Bool
+
+  init(assumeHTTP3: Bool) {
+    self.assumeHTTP3 = assumeHTTP3
+    super.init()
+  }
+
   func fetcherWillStart(
     _ fetcher: GTMSessionFetcher,
     completionHandler handler: @escaping GTMFetcherDecoratorFetcherWillStartCompletionHandler
@@ -286,10 +295,10 @@ private final class NetworkFailureHTTP3Decorator: NSObject, GTMFetcherDecoratorP
       handler(nil, nil)
       return
     }
-    request.assumesHTTP3Capable = true
-    NetworkFailureLog.emit("http3_request", [
+    if assumeHTTP3 { request.assumesHTTP3Capable = true }
+    NetworkFailureLog.emit(assumeHTTP3 ? "http3_request" : "transport_request", [
       "url": request.url?.absoluteString ?? "", "method": request.httpMethod ?? "",
-      "assumesHTTP3Capable": true,
+      "assumesHTTP3Capable": assumeHTTP3,
     ])
     handler(request, nil)
   }
@@ -403,7 +412,8 @@ final class NetworkFailureControl: @unchecked Sendable {
   private let http3Diagnostic = NetworkFailureHTTP3Diagnostic()
   init(service: WebChannelService) {
     self.service = service
-    if ProcessInfo.processInfo.environment["NETTEST_INTERFACE_ONLY"] == "1" {
+    if ProcessInfo.processInfo.environment["NETTEST_INTERFACE_ONLY"] == "1"
+      || ProcessInfo.processInfo.environment["NETTEST_INTERFACE_PROBE"] == "1" {
       interfaceProbe = InterfaceConnectivityProbe()
     }
     UIApplication.shared.isIdleTimerDisabled = true

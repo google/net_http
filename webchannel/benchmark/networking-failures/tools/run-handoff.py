@@ -238,7 +238,7 @@ class Runner:
                 "モバイルデータ通信 OFF のダイアログが出たら閉じ、すぐアプリへ戻ってください。")
             if self.scenario == "l3-flap":
                 text += ("\n今回は切断・復旧を3往復します。復旧後もアプリで待ち、次の切断音に従ってください。\n"
-                         f"各切断は観測から約 {self.args.hold:g} 秒、各復旧後は準備確認から5秒待ちます。\n"
+                         f"各切断は観測から約 {self.args.hold:g} 秒、各復旧後は準備確認から{getattr(self.args, 'wifi_hold', 5):g}秒待ちます。\n"
                          "終了音が鳴るまで、エラー表示になっても手動で再接続しないでください。")
             self.event("instructions", text=text)
             print("\n" + text, flush=True)
@@ -345,6 +345,8 @@ class Runner:
                "NETTEST_TRAFFIC": "pending" if self.scenario == "l3-pending" else self.traffic, "NETTEST_FAILFAST": "0"}
         env.update(_support.experiment_environment(getattr(self.args, "http3", False), getattr(self.args, "endpoint", None),
                                                    getattr(self.args, "qlog_directory", None)))
+        if getattr(self.args, "transport_log", False):
+            env["NETTEST_TRANSPORT_LOG"] = "1"
         self.app = Capture(["xcrun", "devicectl", "device", "process", "launch", "--device",
                             self.args.device, "--terminate-existing", "--console",
                             "--environment-variables", json.dumps(env), "com.pmodular.webchannel.demo"],
@@ -416,6 +418,8 @@ class Runner:
                "NETTEST_TRAFFIC": "idle", "NETTEST_FAILFAST": "0"}
         env.update(_support.experiment_environment(getattr(self.args, "http3", False), getattr(self.args, "endpoint", None),
                                                    getattr(self.args, "qlog_directory", None)))
+        if getattr(self.args, "transport_log", False):
+            env["NETTEST_TRANSPORT_LOG"] = "1"
         launch = ["xcrun", "devicectl", "device", "process", "launch", "--device",
                             self.args.device, "--terminate-existing", "--console",
                             "--environment-variables", json.dumps(env)]
@@ -532,7 +536,7 @@ class Runner:
 
     def flapping(self):
         self.result["cycles"] = []
-        self.result["wifiHoldSeconds"] = 5
+        self.result["wifiHoldSeconds"] = getattr(self.args, "wifi_hold", 5)
         self.countdown()
 
         def hold(interface, origin, seconds):
@@ -564,7 +568,7 @@ class Runner:
             if cycle < 3:
                 self.status("holding-wifi")
                 # Start from current foreground readiness, not an older path callback.
-                hold("wifi", self.observer.latest("heartbeat"), 5)
+                hold("wifi", self.observer.latest("heartbeat"), self.result["wifiHoldSeconds"])
         self.status("checking-recovery")
         self.observer.poll()
         terminal = next((r for r in self.observer.records if r.get("kind") in ("error", "closed")), None)
@@ -802,6 +806,8 @@ def main():
     parser.add_argument("--observe-after", type=positive, default=0,
                         help="Extra seconds after restored echo; probe every 5 s (handoff only)")
     parser.add_argument("--hold", type=positive, default=15, help="Seconds from observed fault path (default: 15)")
+    parser.add_argument("--wifi-hold", type=positive, default=5,
+                        help="Seconds online between flapping cuts (default: 5)")
     parser.add_argument("--transition-timeout", type=positive, default=90)
     parser.add_argument("--probe-timeout", type=positive, default=30)
     parser.add_argument("--silent", action="store_true", help="Visual cues only")
@@ -809,6 +815,8 @@ def main():
     parser.add_argument("--http3", action="store_true", help="Require baseline h3; use PR #133 endpoint")
     parser.add_argument("--expected-protocol", choices=("h2", "h3"),
                         help="Reject a mismatched measured baseline before any Wi-Fi cue")
+    parser.add_argument("--transport-log", action="store_true",
+                        help="Enable opt-in demo transport error logging")
     parser.add_argument("--wifi-operation", choices=("disconnect", "settings"), default="disconnect",
                         help="Operator method; settings adds explicit switch instructions and speech")
     parser.add_argument("--endpoint", help="Opt-in demo endpoint override")
