@@ -73,7 +73,7 @@ class Capture:
         self.path = path
         self.records = []
         self.lock = threading.Lock()
-        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1)
         self.structured = structured
         self.thread = threading.Thread(target=self.read, daemon=True)
