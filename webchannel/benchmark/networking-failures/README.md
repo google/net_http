@@ -1,5 +1,7 @@
 # iOS networking-failure experiments
 
+[Round 2 partial results (December 7–8)](2026-12-07/report.md): cellular and Wi-Fi loss, suspension, flapping, and idle observations; remaining cases are listed in the report.
+
 **Start here:** the [2026-11-21 HTTP/3 results and close-out](summary-2026-11-21.md)
 (see its Close-out section: all test items closed as of 2026-12-01;
 earlier: [2026-11-15 summary](summary-2026-11-15.md)).

@@ -1,0 +1,956 @@
+{
+  "run": "handoff-a416d5dc523b",
+  "scenario": "M1-idle",
+  "requestedHoldSeconds": 1800.0,
+  "outcome": "idle-observed",
+  "milestones": {
+    "idleStart": {
+      "applicationState": 0,
+      "deviceUnixSeconds": 1796613343.035042,
+      "deviceUptimeSeconds": 7263.133750666667,
+      "kind": "heartbeat",
+      "run": "handoff-a416d5dc523b",
+      "hostReceivedMonotonic": 217644.858279333,
+      "hostReceivedUTC": "2026-12-07T03:15:43.039Z"
+    },
+    "idleEnd": {
+      "applicationState": 0,
+      "deviceUnixSeconds": 1796615144.0073571,
+      "deviceUptimeSeconds": 9064.133648916668,
+      "kind": "heartbeat",
+      "run": "handoff-a416d5dc523b",
+      "hostReceivedMonotonic": 219445.878821875,
+      "hostReceivedUTC": "2026-12-07T03:45:44.009Z"
+    }
+  },
+  "timingNotes": [
+    "Device intervals use deviceUptimeSeconds; no host/device UTC subtraction.",
+    "Path callbacks describe observed routing, not physical switch timestamps.",
+    "Cue times are host times; human response is measured, not assumed instantaneous.",
+    "No SDK test-case pass/fail or real OS suspension is inferred."
+  ],
+  "traffic": "idle",
+  "requestedPostRestoreObservationSeconds": 0,
+  "observedIdleSeconds": 1800.999898250001,
+  "baselineExpectedProtocol": "h3",
+  "endpoint": "https://webchannel.googleapis.com/staging/channel/generator",
+  "observedProtocolCounts": {
+    "h3": 33
+  },
+  "requestedHTTP3": true,
+  "protocolEvidence": {
+    "coverage": "h3-observed-no-known-fallback",
+    "h3Transactions": 33,
+    "unknownTransactions": 0,
+    "otherProtocols": [],
+    "h3ObservedWithoutKnownFallback": true,
+    "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+  },
+  "protocolCoverage": "h3-observed-no-known-fallback",
+  "finishedUTC": "2026-12-07T03:45:45.820Z",
+  "errorCodes": [],
+  "openCount": 1,
+  "lifecycleEvents": [
+    {
+      "deviceUnixSeconds": 1796613342.163883,
+      "deviceUptimeSeconds": 7262.262571625,
+      "kind": "lifecycle",
+      "notification": "UIApplicationDidBecomeActiveNotification",
+      "run": "handoff-a416d5dc523b",
+      "hostReceivedMonotonic": 217643.985755708,
+      "hostReceivedUTC": "2026-12-07T03:15:42.167Z"
+    }
+  ],
+  "taskMetrics": [
+    {
+      "deviceUnixSeconds": 1796613342.159272,
+      "deviceUptimeSeconds": 7262.2579600416675,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613342.039731,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "POST",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613342.0978851,
+          "requestStart": 1796613342.097348,
+          "responseEnd": 1796613342.158087,
+          "responseStart": 1796613342.1559448,
+          "reusedConnection": false,
+          "rid": "32763",
+          "tcpConnectMs": 54.000020027160645,
+          "tlsMs": 52.99997329711914,
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?VER=8&RID=32763&CVER=25&X-HTTP-Session-Id=gsessionid&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 217643.981950291,
+      "hostReceivedUTC": "2026-12-07T03:15:42.163Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613402.248091,
+      "deviceUptimeSeconds": 7322.34764625,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613342.159904,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613342.160684,
+          "requestStart": 1796613342.160386,
+          "responseStart": 1796613342.211801,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=0&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 217704.072005416,
+      "hostReceivedUTC": "2026-12-07T03:16:42.252Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613462.348037,
+      "deviceUptimeSeconds": 7382.448457708334,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613402.252667,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613402.253896,
+          "requestStart": 1796613402.253387,
+          "responseStart": 1796613402.3022041,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=2&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 217764.175163166,
+      "hostReceivedUTC": "2026-12-07T03:17:42.353Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613522.459872,
+      "deviceUptimeSeconds": 7442.5611581250005,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613462.3546572,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613462.3561559,
+          "requestStart": 1796613462.355607,
+          "responseEnd": 1796613522.45803,
+          "responseStart": 1796613462.407296,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=4&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 217824.287662541,
+      "hostReceivedUTC": "2026-12-07T03:18:42.465Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613582.4654741,
+      "deviceUptimeSeconds": 7502.567624083334,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613522.466579,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613522.468415,
+          "requestStart": 1796613522.467751,
+          "responseEnd": 1796613582.46376,
+          "responseStart": 1796613522.5288029,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=7&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 217884.29508425,
+      "hostReceivedUTC": "2026-12-07T03:19:42.471Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613642.576118,
+      "deviceUptimeSeconds": 7562.679133958334,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613582.471562,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613582.47327,
+          "requestStart": 1796613582.472657,
+          "responseEnd": 1796613642.575348,
+          "responseStart": 1796613582.529046,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=10&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 217944.40709275,
+      "hostReceivedUTC": "2026-12-07T03:20:42.581Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613702.582063,
+      "deviceUptimeSeconds": 7622.685943,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613642.583935,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613642.585563,
+          "requestStart": 1796613642.584945,
+          "responseEnd": 1796613702.580421,
+          "responseStart": 1796613642.6355739,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=13&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218004.415276916,
+      "hostReceivedUTC": "2026-12-07T03:21:42.588Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613762.692066,
+      "deviceUptimeSeconds": 7682.796810708333,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613702.589437,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613702.5909681,
+          "requestStart": 1796613702.590378,
+          "responseEnd": 1796613762.690182,
+          "responseStart": 1796613702.640894,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=16&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218064.525041166,
+      "hostReceivedUTC": "2026-12-07T03:22:42.696Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613822.698442,
+      "deviceUptimeSeconds": 7742.804051666667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613762.699214,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613762.700714,
+          "requestStart": 1796613762.700068,
+          "responseEnd": 1796613822.697167,
+          "responseStart": 1796613762.749992,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=19&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218124.533707,
+      "hostReceivedUTC": "2026-12-07T03:23:42.703Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613882.808556,
+      "deviceUptimeSeconds": 7802.9150312500005,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613822.70499,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613822.706409,
+          "requestStart": 1796613822.705886,
+          "responseEnd": 1796613882.806899,
+          "responseStart": 1796613822.76102,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=22&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218184.645818166,
+      "hostReceivedUTC": "2026-12-07T03:24:42.814Z"
+    },
+    {
+      "deviceUnixSeconds": 1796613942.815861,
+      "deviceUptimeSeconds": 7862.9231998333335,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613882.815431,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613882.8171968,
+          "requestStart": 1796613882.816654,
+          "responseEnd": 1796613942.8140059,
+          "responseStart": 1796613882.867498,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=25&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218244.65432925,
+      "hostReceivedUTC": "2026-12-07T03:25:42.821Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614002.823203,
+      "deviceUptimeSeconds": 7922.931406041667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796613942.822401,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796613942.8240929,
+          "requestStart": 1796613942.823533,
+          "responseEnd": 1796614002.8212662,
+          "responseStart": 1796613942.875071,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=28&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218304.663276,
+      "hostReceivedUTC": "2026-12-07T03:26:42.829Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614062.93277,
+      "deviceUptimeSeconds": 7983.041837750001,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614002.82989,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614002.831594,
+          "requestStart": 1796614002.83081,
+          "responseEnd": 1796614062.930831,
+          "responseStart": 1796614002.877616,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=31&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218364.774173625,
+      "hostReceivedUTC": "2026-12-07T03:27:42.938Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614122.939691,
+      "deviceUptimeSeconds": 8043.0496237083335,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614062.9397511,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614062.941263,
+          "requestStart": 1796614062.94064,
+          "responseEnd": 1796614122.938044,
+          "responseStart": 1796614062.985821,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=34&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218424.783115708,
+      "hostReceivedUTC": "2026-12-07T03:28:42.946Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614183.049137,
+      "deviceUptimeSeconds": 8103.159934416667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614122.9464722,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614122.9481869,
+          "requestStart": 1796614122.947561,
+          "responseEnd": 1796614183.047412,
+          "responseStart": 1796614122.998647,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=37&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218484.8935605,
+      "hostReceivedUTC": "2026-12-07T03:29:43.055Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614243.0567589,
+      "deviceUptimeSeconds": 8163.16842075,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614183.055904,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614183.057452,
+          "requestStart": 1796614183.056726,
+          "responseEnd": 1796614243.054872,
+          "responseStart": 1796614183.101161,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=40&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218544.903808166,
+      "hostReceivedUTC": "2026-12-07T03:30:43.064Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614303.165724,
+      "deviceUptimeSeconds": 8223.278251625,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614243.064166,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614243.0656629,
+          "requestStart": 1796614243.06509,
+          "responseEnd": 1796614303.1639972,
+          "responseStart": 1796614243.1142712,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=43&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218605.013574541,
+      "hostReceivedUTC": "2026-12-07T03:31:43.172Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614363.174439,
+      "deviceUptimeSeconds": 8283.287830666668,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614303.172611,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614303.174305,
+          "requestStart": 1796614303.173645,
+          "responseEnd": 1796614363.172672,
+          "responseStart": 1796614303.223928,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=46&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218665.024210333,
+      "hostReceivedUTC": "2026-12-07T03:32:43.182Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614423.2826781,
+      "deviceUptimeSeconds": 8343.396934625,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614363.1813002,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614363.183041,
+          "requestStart": 1796614363.18241,
+          "responseEnd": 1796614423.281279,
+          "responseStart": 1796614363.230784,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=49&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218725.133685125,
+      "hostReceivedUTC": "2026-12-07T03:33:43.290Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614483.291111,
+      "deviceUptimeSeconds": 8403.406231458333,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614423.289607,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614423.291181,
+          "requestStart": 1796614423.290639,
+          "responseEnd": 1796614483.289538,
+          "responseStart": 1796614423.34591,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=52&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218785.144399208,
+      "hostReceivedUTC": "2026-12-07T03:34:43.299Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614543.400827,
+      "deviceUptimeSeconds": 8463.516814541666,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614483.297184,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614483.29877,
+          "requestStart": 1796614483.2981,
+          "responseEnd": 1796614543.3988562,
+          "responseStart": 1796614483.345828,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=55&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218845.255718208,
+      "hostReceivedUTC": "2026-12-07T03:35:43.409Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614603.406458,
+      "deviceUptimeSeconds": 8523.523308333333,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614543.408201,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614543.409739,
+          "requestStart": 1796614543.409124,
+          "responseEnd": 1796614603.4048982,
+          "responseStart": 1796614543.461771,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=58&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218905.262856541,
+      "hostReceivedUTC": "2026-12-07T03:36:43.415Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614663.515954,
+      "deviceUptimeSeconds": 8583.633669083334,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614603.413323,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614603.414866,
+          "requestStart": 1796614603.414161,
+          "responseEnd": 1796614663.5143661,
+          "responseStart": 1796614603.464466,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=61&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 218965.374405083,
+      "hostReceivedUTC": "2026-12-07T03:37:43.525Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614723.523683,
+      "deviceUptimeSeconds": 8643.642263041667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614663.522291,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614663.525012,
+          "requestStart": 1796614663.52312,
+          "responseEnd": 1796614723.521925,
+          "responseStart": 1796614663.577005,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=64&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219025.383446208,
+      "hostReceivedUTC": "2026-12-07T03:38:43.533Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614783.529526,
+      "deviceUptimeSeconds": 8703.649813708334,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614723.530408,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614723.531991,
+          "requestStart": 1796614723.531372,
+          "responseEnd": 1796614783.5280051,
+          "responseStart": 1796614723.5750852,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=67&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219085.392332333,
+      "hostReceivedUTC": "2026-12-07T03:39:43.540Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614843.639153,
+      "deviceUptimeSeconds": 8763.760835375,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614783.536656,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614783.53813,
+          "requestStart": 1796614783.537488,
+          "responseEnd": 1796614843.637271,
+          "responseStart": 1796614783.593032,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=70&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219145.502720041,
+      "hostReceivedUTC": "2026-12-07T03:40:43.649Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614903.64578,
+      "deviceUptimeSeconds": 8823.768391000001,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614843.6463408,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614843.6481252,
+          "requestStart": 1796614843.6473389,
+          "responseEnd": 1796614903.644227,
+          "responseStart": 1796614843.6936069,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=73&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219205.511527625,
+      "hostReceivedUTC": "2026-12-07T03:41:43.657Z"
+    },
+    {
+      "deviceUnixSeconds": 1796614963.7554,
+      "deviceUptimeSeconds": 8883.878931375,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614903.653082,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614903.654511,
+          "requestStart": 1796614903.653983,
+          "responseEnd": 1796614963.753776,
+          "responseStart": 1796614903.699182,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=76&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219265.623091583,
+      "hostReceivedUTC": "2026-12-07T03:42:43.767Z"
+    },
+    {
+      "deviceUnixSeconds": 1796615023.7624478,
+      "deviceUptimeSeconds": 8943.886897583334,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796614963.762104,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796614963.763874,
+          "requestStart": 1796614963.7631621,
+          "responseEnd": 1796615023.760778,
+          "responseStart": 1796614963.823736,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=79&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219325.632091666,
+      "hostReceivedUTC": "2026-12-07T03:43:43.775Z"
+    },
+    {
+      "deviceUnixSeconds": 1796615083.8719969,
+      "deviceUptimeSeconds": 9003.99736725,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796615023.768501,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796615023.770061,
+          "requestStart": 1796615023.769362,
+          "responseEnd": 1796615083.870315,
+          "responseStart": 1796615023.820555,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=82&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219385.74273225,
+      "hostReceivedUTC": "2026-12-07T03:44:43.884Z"
+    },
+    {
+      "deviceUnixSeconds": 1796615143.8792791,
+      "deviceUptimeSeconds": 9064.005568916667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796615083.878176,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796615083.8797631,
+          "requestStart": 1796615083.879072,
+          "responseEnd": 1796615143.877481,
+          "responseStart": 1796615083.926723,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=85&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219445.752416041,
+      "hostReceivedUTC": "2026-12-07T03:45:43.883Z"
+    },
+    {
+      "deviceUnixSeconds": 1796615144.5022159,
+      "deviceUptimeSeconds": 9064.628514416667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796615143.886245,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796615143.887869,
+          "requestStart": 1796615143.88734,
+          "responseStart": 1796615143.939796,
+          "reusedConnection": true,
+          "rid": "rpc",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?gsessionid=REDACTED&VER=8&RID=rpc&SID=REDACTED&CI=0&AID=88&TYPE=xmlhttp&t=1"
+        }
+      ],
+      "hostReceivedMonotonic": 219446.373908666,
+      "hostReceivedUTC": "2026-12-07T03:45:44.504Z"
+    },
+    {
+      "deviceUnixSeconds": 1796615144.5565782,
+      "deviceUptimeSeconds": 9064.682876541667,
+      "kind": "task_metrics",
+      "run": "handoff-a416d5dc523b",
+      "transactions": [
+        {
+          "fetchStart": 1796615144.5019011,
+          "isCellular": false,
+          "localAddress": "REDACTED",
+          "localPort": 54544,
+          "method": "GET",
+          "protocol": "h3",
+          "remoteAddress": "REDACTED",
+          "remotePort": 443,
+          "requestEnd": 1796615144.503262,
+          "requestStart": 1796615144.502728,
+          "responseEnd": 1796615144.5561929,
+          "responseStart": 1796615144.555953,
+          "reusedConnection": true,
+          "rid": "32764",
+          "url": "https://webchannel.googleapis.com/staging/channel/generator?VER=8&gsessionid=REDACTED&SID=REDACTED&RID=32764&TYPE=terminate"
+        }
+      ],
+      "hostReceivedMonotonic": 219446.428112625,
+      "hostReceivedUTC": "2026-12-07T03:45:44.559Z"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "excluded": true,
+  "reason": "Repeated back-channel response callbacks during induced 100% loss despite independent Wi-Fi probe timeouts.",
+  "controlEnableToDisableHostSeconds": 120.00889462500345,
+  "wifiProbeResults": [
+    {
+      "secondsAfterEnableAckHostReceipt": -10.86410624999553,
+      "interface": "wifi",
+      "outcome": "http-response",
+      "elapsedSeconds": 0.1922954583333194
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 28.870842250005808,
+      "interface": "wifi",
+      "outcome": "timeout",
+      "elapsedSeconds": 8.489696999999978
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 53.923427667003125,
+      "interface": "wifi",
+      "outcome": "timeout",
+      "elapsedSeconds": 8.412052958333334
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 78.8750957089942,
+      "interface": "wifi",
+      "outcome": "timeout",
+      "elapsedSeconds": 8.487938833333374
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 103.92552954200073,
+      "interface": "wifi",
+      "outcome": "timeout",
+      "elapsedSeconds": 8.397826625000107
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 138.31876883399673,
+      "interface": "wifi",
+      "outcome": "http-response",
+      "elapsedSeconds": 0.189312708333091
+    }
+  ],
+  "inFaultBackchannelCallbacks": [
+    {
+      "secondsAfterEnableAckHostReceipt": 18.11018858398893,
+      "message": "noop"
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 48.320295167010045,
+      "message": "noop"
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 78.11810441699345,
+      "message": "noop"
+    },
+    {
+      "secondsAfterEnableAckHostReceipt": 108.2273850000056,
+      "message": "noop"
+    }
+  ],
+  "rawEventsSHA256": "1b6bf91f3dc4a24e2444dcfaf008bc8d8e16d1a0f661037277141fe145e2d443",
+  "rawConditionSHA256": "0ef16d7beb9f81fdecd19707d82786ecfeea0344a332ced43e3297f4af4c0bb5",
+  "limits": [
+    "Host receipt times do not establish exact packet arrival or fault onset.",
+    "Wi-Fi TLS probes use new connections and do not independently measure existing WebChannel packets."
+  ]
+}

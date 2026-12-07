@@ -144,6 +144,12 @@ counts are retained in the result. See the
 [Buffalo-fixed series](../2026-11-24/buffalo-fixed/report.md) for the tested
 streaming comparison and its different-host limitation.
 
+For round 2 N5, `--scenario l3-flap --hold 5 --wifi-hold 10` requests three
+five-second offline holds with ten seconds online between cuts. Both intervals
+start from observed device state and are affected by human switching latency;
+per-cycle observed intervals are retained. The default online hold remains
+five seconds for reproducing the earlier T11 runs.
+
 Choose a new output directory for every attempt; existing data is never
 overwritten. `--transition-timeout` defaults to 90 s and `--probe-timeout` to
 30 s. `--silent` disables all audio for a visually guided run. Audio uses macOS
@@ -366,6 +372,12 @@ python3 -u webchannel/benchmark/networking-failures/tools/run-suspension.py \
   --output /private/tmp/net-http-t15-short-01 --hold 30
 ```
 
+`--expected-protocol h2` or `--expected-protocol h3` requires a matching
+measured POST before suspension. When using `--http3`, the expected protocol
+must be h3; the endpoint remains independently selectable with `--endpoint`.
+The suspension and human-operated handoff runners accept `--transport-log`
+to opt into the demo's transport-error instrumentation, including on h2.
+
 No phone operations are required. The UI observer presses Home, positively
 observes `runningBackgroundSuspended`, holds from that observation for the
 requested device-clock interval, then activates the existing app. The controller
@@ -400,6 +412,16 @@ to overwrite or clear this profile. First verify selective loss with opt-in
 HTTPS must respond, while cellular-bound traffic times out with a satisfied
 cellular path. The preflight result must include operator condition metadata
 and both probe results; it is validated by `--cellular-proof`.
+
+For experiments that must keep a WebChannel open during the independent
+interface check, `NETTEST_INTERFACE_PROBE=1` enables the same `.interfaces`
+notification alongside the channel. `NETTEST_TRANSPORT_LOG=1` opts into the
+fetcher error decorator without setting the HTTP/3 request hint, so h2 runs can
+record the error domain and code. Both flags require `NETTEST_AUTORUN=1` and
+are off by default. These probes create separate connections: their timeouts do
+not prove loss on an existing connection. In particular, see the
+[2026-12-07 diagnostic](../2026-12-07/report.md) where probe timeouts and
+continued back-channel messages occurred together.
 
 ```sh
 python3 -u webchannel/benchmark/networking-failures/tools/run-handoff.py \

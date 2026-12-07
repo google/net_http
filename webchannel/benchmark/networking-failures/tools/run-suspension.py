@@ -60,8 +60,14 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--hold', type=float, default=30)
     parser.add_argument('--http3', action='store_true', help='Require baseline h3; use PR #133 endpoint')
+    parser.add_argument('--expected-protocol', choices=('h2', 'h3'),
+                        help='Require a matching measured POST before suspension')
+    parser.add_argument('--transport-log', action='store_true',
+                        help='Enable opt-in transport error logging in the demo')
     parser.add_argument('--endpoint', help='Opt-in demo endpoint override')
     args = parser.parse_args()
+    if args.http3 and args.expected_protocol == 'h2':
+        parser.error('--http3 conflicts with --expected-protocol h2')
     if not 0 < args.hold <= 300:
         parser.error('--hold must be finite and in (0, 300]')
     folder = args.output.resolve()
@@ -114,12 +120,16 @@ def main():
         wired('device-before')
         env = {'NETTEST_AUTORUN': '1', 'NETTEST_RUN': run, 'NETTEST_TRAFFIC': 'idle', 'NETTEST_FAILFAST': '0'}
         env.update(support.experiment_environment(args.http3, args.endpoint))
+        if args.transport_log:
+            env['NETTEST_TRANSPORT_LOG'] = '1'
         app = support.Capture(['xcrun', 'devicectl', 'device', 'process', 'launch', '--device', args.device,
                                '--terminate-existing', '--console', '--environment-variables', json.dumps(env),
                                'com.pmodular.webchannel.demo'], folder / 'device-console.log')
         start = app.wait_for(lambda r: r.get('kind') == 'autorun_start', 30)
         app.wait_for(lambda r: r.get('kind') == 'open', 60)
-        if args.http3:
+        if args.expected_protocol:
+            support.require_protocol_baseline(app, args.expected_protocol)
+        elif args.http3:
             support.require_h3_baseline(app)
         app.wait_for(lambda r: r.get('kind') == 'heartbeat' and r.get('applicationState') == 0, 15)
         result['milestones']['initialOpen'] = next(r for r in app.snapshot() if r.get('kind') == 'open')
@@ -223,6 +233,8 @@ def main():
             result['openCount'] = sum(r.get('kind') == 'open' for r in records)
             result['autorunStartCount'] = sum(r.get('kind') == 'autorun_start' for r in records)
             result['taskMetrics'] = [r for r in records if r.get('kind') == 'task_metrics']
+            if args.expected_protocol:
+                result['baselineExpectedProtocol'] = args.expected_protocol
             if args.http3:
                 result['requestedHTTP3'] = True
                 result['endpoint'] = args.endpoint or support.HTTP3_ENDPOINT

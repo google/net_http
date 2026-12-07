@@ -123,11 +123,12 @@ class ObservationTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    def workflow(self, folder, failure=None, scenario="handoff", traffic="idle", observe_after=0):
+    def workflow(self, folder, failure=None, scenario="handoff", traffic="idle", observe_after=0,
+                 wifi_hold=5):
         clock = Clock()
         args = SimpleNamespace(output=Path(folder), device="fake", hold=2,
                                transition_timeout=5, probe_timeout=2, silent=True, scenario=scenario,
-                               traffic=traffic, observe_after=observe_after)
+                               traffic=traffic, observe_after=observe_after, wifi_hold=wifi_hold)
         if scenario == "broken-cellular":
             args.cellular_proof = Path(folder) / "preflight-input.json"
             args.cellular_proof.write_text(json.dumps({
@@ -314,6 +315,15 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(result["outcome"], "l3-observed")
             self.assertEqual(len(result["cycles"]), 3)
             self.assertIn("restoredPath3", result["milestones"])
+
+    def test_flapping_can_hold_wifi_for_round_two_interval(self):
+        with TemporaryDirectory() as folder:
+            result = self.workflow(folder, scenario="l3-flap", wifi_hold=10)
+            self.assertEqual(result["outcome"], "l3-observed")
+            for cycle in (1, 2):
+                restored = result["milestones"][f"restoredPath{cycle}"]["deviceUptimeSeconds"]
+                next_offline = result["milestones"][f"offlinePath{cycle + 1}"]["deviceUptimeSeconds"]
+                self.assertGreaterEqual(next_offline - restored, 10)
 
     def test_streaming_handoff_waits_for_delivery_and_observes_restored_requests(self):
         with TemporaryDirectory() as folder:
