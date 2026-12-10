@@ -1,0 +1,242 @@
+[
+  {
+    "trial": "h2-idle-delay1000-r1",
+    "protocol": "h2",
+    "traffic": "idle",
+    "condition": "delay1000",
+    "observedSeconds": 300.243,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 0,
+    "largestReceiveGapSecondsWholeRun": null,
+    "protocolEvidence": {
+      "coverage": "unconfirmed",
+      "h3Transactions": 0,
+      "unknownTransactions": 0,
+      "otherProtocols": [
+        "h2"
+      ],
+      "h3ObservedWithoutKnownFallback": false,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h2-idle-loss10-r1-retry1",
+    "protocol": "h2",
+    "traffic": "idle",
+    "condition": "loss10",
+    "observedSeconds": 300.209,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 0,
+    "largestReceiveGapSecondsWholeRun": null,
+    "protocolEvidence": {
+      "coverage": "unconfirmed",
+      "h3Transactions": 0,
+      "unknownTransactions": 0,
+      "otherProtocols": [
+        "h2"
+      ],
+      "h3ObservedWithoutKnownFallback": false,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h2-idle-loss30-r1",
+    "protocol": "h2",
+    "traffic": "idle",
+    "condition": "loss30",
+    "observedSeconds": 300.065,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 0,
+    "largestReceiveGapSecondsWholeRun": null,
+    "protocolEvidence": {
+      "coverage": "unconfirmed",
+      "h3Transactions": 0,
+      "unknownTransactions": 0,
+      "otherProtocols": [
+        "h2"
+      ],
+      "h3ObservedWithoutKnownFallback": false,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h2-streaming-delay1000-r1",
+    "protocol": "h2",
+    "traffic": "streaming",
+    "condition": "delay1000",
+    "observedSeconds": 300.011,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 311,
+    "largestReceiveGapSecondsWholeRun": 2.353,
+    "protocolEvidence": {
+      "coverage": "unconfirmed",
+      "h3Transactions": 0,
+      "unknownTransactions": 0,
+      "otherProtocols": [
+        "h2"
+      ],
+      "h3ObservedWithoutKnownFallback": false,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h2-streaming-loss10-r1",
+    "protocol": "h2",
+    "traffic": "streaming",
+    "condition": "loss10",
+    "observedSeconds": 300.073,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 312,
+    "largestReceiveGapSecondsWholeRun": 1.639,
+    "protocolEvidence": {
+      "coverage": "unconfirmed",
+      "h3Transactions": 0,
+      "unknownTransactions": 0,
+      "otherProtocols": [
+        "h2"
+      ],
+      "h3ObservedWithoutKnownFallback": false,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h2-streaming-loss30-r1",
+    "protocol": "h2",
+    "traffic": "streaming",
+    "condition": "loss30",
+    "observedSeconds": 300.169,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 311,
+    "largestReceiveGapSecondsWholeRun": 17.776,
+    "protocolEvidence": {
+      "coverage": "unconfirmed",
+      "h3Transactions": 0,
+      "unknownTransactions": 0,
+      "otherProtocols": [
+        "h2"
+      ],
+      "h3ObservedWithoutKnownFallback": false,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h3-idle-delay1000-r1",
+    "protocol": "h3",
+    "traffic": "idle",
+    "condition": "delay1000",
+    "observedSeconds": 300.092,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 0,
+    "largestReceiveGapSecondsWholeRun": null,
+    "protocolEvidence": {
+      "coverage": "h3-observed-no-known-fallback",
+      "h3Transactions": 6,
+      "unknownTransactions": 0,
+      "otherProtocols": [],
+      "h3ObservedWithoutKnownFallback": true,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h3-idle-loss10-r1",
+    "protocol": "h3",
+    "traffic": "idle",
+    "condition": "loss10",
+    "observedSeconds": 300.054,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 0,
+    "largestReceiveGapSecondsWholeRun": null,
+    "protocolEvidence": {
+      "coverage": "h3-observed-no-known-fallback",
+      "h3Transactions": 6,
+      "unknownTransactions": 0,
+      "otherProtocols": [],
+      "h3ObservedWithoutKnownFallback": true,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h3-idle-loss30-r1",
+    "protocol": "h3",
+    "traffic": "idle",
+    "condition": "loss30",
+    "observedSeconds": 300.248,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 0,
+    "largestReceiveGapSecondsWholeRun": null,
+    "protocolEvidence": {
+      "coverage": "h3-observed-no-known-fallback",
+      "h3Transactions": 6,
+      "unknownTransactions": 0,
+      "otherProtocols": [],
+      "h3ObservedWithoutKnownFallback": true,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h3-streaming-delay1000-r1",
+    "protocol": "h3",
+    "traffic": "streaming",
+    "condition": "delay1000",
+    "observedSeconds": 300.094,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 310,
+    "largestReceiveGapSecondsWholeRun": 2.153,
+    "protocolEvidence": {
+      "coverage": "h3-observed-no-known-fallback",
+      "h3Transactions": 8,
+      "unknownTransactions": 0,
+      "otherProtocols": [],
+      "h3ObservedWithoutKnownFallback": true,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h3-streaming-loss10-r1",
+    "protocol": "h3",
+    "traffic": "streaming",
+    "condition": "loss10",
+    "observedSeconds": 300.012,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 312,
+    "largestReceiveGapSecondsWholeRun": 2.253,
+    "protocolEvidence": {
+      "coverage": "h3-observed-no-known-fallback",
+      "h3Transactions": 8,
+      "unknownTransactions": 0,
+      "otherProtocols": [],
+      "h3ObservedWithoutKnownFallback": true,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  },
+  {
+    "trial": "h3-streaming-loss30-r1",
+    "protocol": "h3",
+    "traffic": "streaming",
+    "condition": "loss30",
+    "observedSeconds": 300.002,
+    "sdkErrorCodes": [],
+    "sdkTimeoutLogCountWholeRun": 0,
+    "receivedMessagesWholeRun": 313,
+    "largestReceiveGapSecondsWholeRun": 4.055,
+    "protocolEvidence": {
+      "coverage": "h3-observed-no-known-fallback",
+      "h3Transactions": 8,
+      "unknownTransactions": 0,
+      "otherProtocols": [],
+      "h3ObservedWithoutKnownFallback": true,
+      "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+    }
+  }
+]
