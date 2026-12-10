@@ -77,9 +77,11 @@ POST before any induced outage. The field itself is not evidence of the
 connection target. Later h2 fallbacks are reported above rather than counted
 as h3.
 
-T12 (Wi-Fi to working cellular) was not run because cellular service was not
-available on the new device. N6 remains pending the maintainer's deployment
-confirmation. See [sanitized per-trial and per-attempt analysis](n10-wifi-analysis.json).
+T12 (Wi-Fi to working cellular) was not run in the observations above because
+cellular service was not yet available. The subsequent [T12 follow-up](t12.md)
+was performed after cellular service became available. N6 remains pending
+the maintainer's deployment confirmation. See [sanitized per-trial and
+per-attempt analysis](n10-wifi-analysis.json).
 Raw device logs, qlogs and captures remain local; absolute times, device
 uptime and local port numbers are omitted. Port labels indicate equality
 only within a trial.
