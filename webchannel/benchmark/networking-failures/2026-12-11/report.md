@@ -79,8 +79,9 @@ as h3.
 
 T12 (Wi-Fi to working cellular) was not run in the observations above because
 cellular service was not yet available. The subsequent [T12 follow-up](t12.md)
-was performed after cellular service became available. N6 remains pending
-the maintainer's deployment confirmation. See [sanitized per-trial and
+was performed after cellular service became available. N6 was subsequently
+run after the maintainer's confirmation; see the [N6 follow-up](n6-n11-n12.md).
+See [sanitized per-trial and
 per-attempt analysis](n10-wifi-analysis.json).
 Raw device logs, qlogs and captures remain local; absolute times, device
 uptime and local port numbers are omitted. Port labels indicate equality
