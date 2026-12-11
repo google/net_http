@@ -88,6 +88,8 @@ def mount_web_stream(
     ca_file: str = "",
     cert_file: str = "",
     key_file: str = "",
+    *,
+    require_client_cert: bool = False,
     **server_options
 ) -> WebStreamServer:
     """Serve a FastAPI app's WebSocket routes over web-stream using ASGI.
@@ -121,6 +123,7 @@ def mount_web_stream(
         ca_file=ca_file,
         cert_file=cert_file,
         key_file=key_file,
+        require_client_cert=require_client_cert,
         **server_options
     )
 

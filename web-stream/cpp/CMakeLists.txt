@@ -109,6 +109,12 @@ endif()
 if(WEB_STREAM_BUILD_TESTS)
     enable_testing()
 
+    add_executable(tls_context_test src/tls_context_test.cc)
+    target_link_libraries(tls_context_test PRIVATE web_stream gtest_main gtest)
+    target_compile_definitions(tls_context_test PRIVATE
+        TEST_CERTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/certs")
+    add_test(NAME tls_context_test COMMAND tls_context_test)
+
     add_executable(buffer_event_web_stream_test src/buffer_event_web_stream_test.cc)
     target_link_libraries(buffer_event_web_stream_test PRIVATE web_stream gtest_main gtest)
     add_test(NAME buffer_event_web_stream_test COMMAND buffer_event_web_stream_test)

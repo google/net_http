@@ -46,6 +46,9 @@ class TlsClient {
   ~TlsClient();
 
   bool Init();
+  void SetDefaultTrust(std::vector<std::string> certificates, std::string directory) {
+    tls_ctx_.set_default_trust(std::move(certificates), std::move(directory));
+  }
   void SetAdditionalHeaders(HttpHeaders headers) {
     additional_headers_ = NormalizeAdditionalHeaders(std::move(headers));
   }

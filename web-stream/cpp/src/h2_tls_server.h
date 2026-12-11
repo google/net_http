@@ -33,7 +33,7 @@ constexpr size_t kDefaultMaxH2TlsConnections = 10000;
 
 // H2TlsServer listens for TLS-encrypted HTTP/2 connections.
 // ALPN "h2" is advertised so standard HTTP/2 clients can connect.
-// mTLS is enforced (client certificates are required), matching TlsServer.
+// Client certificates are optional unless explicitly required, matching TlsServer.
 class H2TlsServer {
  public:
   using StreamCallback = std::function<void(WebStream*)>;
@@ -46,6 +46,8 @@ class H2TlsServer {
   ~H2TlsServer();
 
   bool Init();
+  // Configure before Init(); true enables mTLS.
+  void SetRequireClientCertificate(bool required) { require_client_cert_ = required; }
   void SetOnStream(StreamCallback cb);
   void SetMaxConnections(size_t max_connections) { max_connections_ = max_connections; }
   size_t active_connections() const { return active_sessions_count_; }
@@ -131,6 +133,7 @@ class H2TlsServer {
   std::string ca_file_;
   std::string cert_file_;
   std::string key_file_;
+  bool require_client_cert_ = false;
 
   evconnlistener* listener_;
 

@@ -23,6 +23,7 @@
 #include "../src/web_stream_opcodes.h"
 
 ABSL_FLAG(int, port, 8080, "Port to listen on");
+ABSL_FLAG(bool, require_client_cert, false, "Require trusted client certificates (mTLS)");
 
 ABSL_FLAG(std::string,
           ca_cert,
@@ -60,6 +61,8 @@ int main(int argc, char** argv) {
                      ca_cert,
                      server_cert,
                      server_key);
+
+    server.SetRequireClientCertificate(absl::GetFlag(FLAGS_require_client_cert));
 
     if (!server.Init()) {
       LOG(ERROR) << "Init() failed";

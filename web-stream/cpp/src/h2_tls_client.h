@@ -30,7 +30,7 @@
 
 // H2TlsClient establishes a TLS-encrypted HTTP/2 connection and opens a single web-stream.
 // ALPN "h2" is negotiated during the TLS handshake.
-// mTLS is used (client certificate required), matching TlsClient.
+// The client verifies the server. Supply a client certificate for mTLS peers.
 class H2TlsClient {
  public:
   using OpenCallback = std::function<void(WebStream*)>;

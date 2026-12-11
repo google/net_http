@@ -52,6 +52,17 @@ add_subdirectory(path/to/web-stream/cpp web_stream_build)
 target_link_libraries(my_app PRIVATE web_stream::web_stream)
 ```
 
+TLS servers default to normal TLS, supplying the server certificate/key. Call
+`TlsServer::SetRequireClientCertificate(true)` or
+`H2TlsServer::SetRequireClientCertificate(true)` before `Init()` to enable mTLS,
+including when migrating a listener that previously required client certificates.
+The TLS echo-server examples expose `--require_client_cert=true` for this mode.
+Clients always verify the server's chain
+and SAN. An empty client CA file selects native default CA paths (including
+`SSL_CERT_FILE`/`SSL_CERT_DIR`); a supplied CA file replaces default trust.
+The Python integration supplies Python's platform roots and hashed CA paths
+instead of relying on BoringSSL's compiled-in default paths.
+
 Third-party options are scoped to dependency setup. Settings such as
 `BUILD_SHARED_LIBS`, `BUILD_TESTING`, and the parent's C++ standard are preserved.
 The embedding regression fixture builds a shared consumer with no manual

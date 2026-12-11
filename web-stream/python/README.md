@@ -82,8 +82,11 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-For a remote TLS peer, use `webstreams://host:port/path` and configure trusted
-certificates. The native TLS server requires client certificates. Read
+For a remote TLS peer, use `webstreams://host:port/path`. Clients use Python's
+default CA trust when `ca_file` is empty; supply a CA file for private CAs.
+TLS servers need a server certificate/key and accept clients without
+certificates by default. Set `require_client_cert=True` and a trusted client
+CA file to enable mTLS. Read
 [TLS setup and identity verification](docs/asyncio-api.md#tls-identity-verification)
 before adapting this example.
 

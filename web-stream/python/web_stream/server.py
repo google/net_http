@@ -27,17 +27,21 @@ class WebStreamServer:
                  connection_cls=WebStreamServerConnection, *, runtime=None,
                  limits=None, max_connections=10000, shutdown_timeout=5.0,
                  close_timeout=5.0, host=None, max_size=_UNSET,
-                 max_queue=_UNSET, write_limit=_UNSET, http_version="1.1"):
+                 max_queue=_UNSET, write_limit=_UNSET, http_version="1.1",
+                 require_client_cert=False):
         if (shutdown_timeout < 0 or max_connections < 0 or
                 (close_timeout is not None and close_timeout <= 0)):
             raise ValueError("Invalid server limits or timeouts")
         if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
             raise ValueError("port must be between 0 and 65535")
         h2 = validate_http_version(http_version, tls)
+        if not isinstance(require_client_cert, bool):
+            raise TypeError("require_client_cert must be bool")
         self.http_version = http_version
         self.port = port
         self.host = host
         self.tls = tls
+        self.require_client_cert = require_client_cert
         self.limits = resolve_limits(
             limits, max_size=max_size, max_queue=max_queue, write_limit=write_limit)
         self.shutdown_timeout = shutdown_timeout
@@ -108,7 +112,7 @@ class WebStreamServer:
             host = addresses[0][4][0]
         port = await self._runtime._request(
             "listen", self._identifier, *self._options,
-            self.limits._native(), self._max_connections, host)
+            self.limits._native(), self._max_connections, host, self.require_client_cert)
         self.port = int(port)
 
     def _accept(self, identifier, path, headers):

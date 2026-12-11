@@ -18,7 +18,7 @@ class TestIdleConnection(unittest.IsolatedAsyncioTestCase):
             port = sock.getsockname()[1]
         credentials = {"ca_file": str(CERTS_DIR / "ca.crt")}
         server = WebStreamServer(
-            port, tls=tls, **credentials,
+            port, tls=tls, require_client_cert=tls, **credentials,
             cert_file=str(CERTS_DIR / "server.crt"),
             key_file=str(CERTS_DIR / "server.key"),
         )

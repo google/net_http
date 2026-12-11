@@ -44,7 +44,9 @@ package's Python 3.9 minimum.
   submission may already have happened.
 - **TLS:** replace the URI with `webstreams://...` and configure both peers as
   described in [TLS setup](../docs/asyncio-api.md#tls-identity-verification).
-  The native TLS server requires a trusted client certificate. The files in
+  For normal TLS, provide the server's certificate/key. Clients use default CA
+  trust or an explicit private CA file. Set `require_client_cert=True` and a
+  trusted client CA on the server for mTLS. The files in
   `../cpp/certs` are test fixtures, not deployment credentials.
 - **Framework routes:** use the separate
   [FastAPI/ASGI guide](../docs/asgi.md); metadata and half-close are unavailable

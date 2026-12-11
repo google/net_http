@@ -113,7 +113,8 @@ listener shutdown drops pending handshakes while retaining established streams.
 * [`src/handshake_test.cc`](src/handshake_test.cc): Handshake unit tests.
 
 #### Security & TLS Utilities
-* [`src/tls_context.h`](src/tls_context.h), [`src/tls_context.cc`](src/tls_context.cc): BoringSSL/OpenSSL-compatible `SSL_CTX` setup for TLS/mTLS. `NewClientSsl(host)` configures DNS SAN verification and SNI for DNS hosts, or IP SAN verification for IP literals; Common Name fallback is disabled. Plain TLS and HTTP/2 TLS clients use this helper.
+* [`src/tls_context.h`](src/tls_context.h), [`src/tls_context.cc`](src/tls_context.cc): BoringSSL/OpenSSL-compatible `SSL_CTX` setup for TLS/mTLS. Servers default to normal TLS and can require client certificates explicitly. Clients load explicit CA files, supplied default DER roots/hashed directories, or native default CA paths. `NewClientSsl(host)` configures DNS SAN verification and SNI for DNS hosts, or IP SAN verification for IP literals; Common Name fallback is disabled. Plain TLS and HTTP/2 TLS clients use this helper.
+* [`src/tls_context_test.cc`](src/tls_context_test.cc): Verification mode, trust-source precedence, invalid roots, and required identity configuration.
 
 #### Transport Servers & Clients
 * **HTTP/1.1 Plain (Cleartext)**:

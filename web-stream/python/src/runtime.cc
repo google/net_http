@@ -100,7 +100,7 @@ class NativeRuntime {
   void Connect(int64_t id, int64_t op, const std::string &host, int port,
                bool tls, const std::string &ca, const std::string &cert,
                const std::string &key, const std::string &path, bool h2,
-               Limits limits, nb::iterable header_items) {
+               Limits limits, nb::iterable header_items, nb::tuple default_trust) {
     limits.Validate();
     HttpHeaders headers;
     for (nb::handle item : header_items) {
@@ -111,6 +111,17 @@ class NativeRuntime {
                            std::string(value.c_str(), value.size()));
     }
     headers = NormalizeAdditionalHeaders(std::move(headers));
+    const bool supplied_trust = default_trust.size() != 0;
+    std::vector<std::string> roots;
+    std::string ca_directory;
+    if (supplied_trust) {
+      auto trust = nb::cast<nb::tuple>(default_trust);
+      for (nb::handle item : nb::cast<nb::tuple>(trust[0])) {
+        auto der = nb::cast<nb::bytes>(item);
+        roots.emplace_back(der.c_str(), der.size());
+      }
+      ca_directory = nb::cast<std::string>(trust[1]);
+    }
     Post(op, [=] {
       auto state = std::make_unique<State>();
       state->limits = limits;
@@ -133,6 +144,7 @@ class NativeRuntime {
       } else if (tls) {
         raw->tls =
             std::make_unique<TlsClient>(base_, host, port, ca, cert, key, path);
+        if (supplied_trust) raw->tls->SetDefaultTrust(roots, ca_directory);
         // The asyncio caller owns the deadline, including DNS and TLS setup.
         raw->tls->SetHandshakeTimeout(0);
         raw->tls->SetAdditionalHeaders(headers);
@@ -153,7 +165,8 @@ class NativeRuntime {
 
   void Listen(int64_t id, int64_t op, int port, bool tls, const std::string &ca,
               const std::string &cert, const std::string &key, bool h2, Limits limits,
-              size_t max_connections, const std::string &host) {
+              size_t max_connections, const std::string &host,
+              bool require_client_cert) {
     limits.Validate();
     Post(op, [=] {
       auto listener = std::make_unique<Listener>();
@@ -187,6 +200,7 @@ class NativeRuntime {
         ok = listener->h2->Init();
       } else if (tls) {
         listener->tls = std::make_unique<TlsServer>(base_, port, ca, cert, key);
+        listener->tls->SetRequireClientCertificate(require_client_cert);
         listener->tls->SetHost(host);
         listener->tls->SetMaxConnections(max_connections);
         listener->tls->SetOnStream(accepted);

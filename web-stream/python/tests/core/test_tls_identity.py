@@ -1,6 +1,7 @@
 """TLS peer identity checks using certificates signed by the trusted test CA."""
 
 import asyncio
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -8,6 +9,7 @@ import ssl
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from web_stream import connect, WebStreamServer
 
@@ -54,7 +56,36 @@ class TestTlsIdentity(unittest.IsolatedAsyncioTestCase):
             ], check=True, capture_output=True)
             cls.certificates[name] = str(cert)
 
-    async def check_identity(self, host, certificate, *, accepted, trusted=True):
+        intermediate = Path(cls.temp.name) / "intermediate"
+        intermediate.with_suffix(".ext").write_text(
+            "basicConstraints=critical,CA:TRUE,pathlen:0\n"
+            "keyUsage=critical,keyCertSign,cRLSign\n"
+        )
+        subprocess.run([
+            "openssl", "req", "-new", "-key", str(CERTS_DIR / "client.key"),
+            "-subj", "/CN=intermediate", "-out", str(intermediate.with_suffix(".csr")),
+        ], check=True, capture_output=True)
+        subprocess.run([
+            "openssl", "x509", "-req", "-in", str(intermediate.with_suffix(".csr")),
+            "-CA", str(CERTS_DIR / "ca.crt"), "-CAkey", str(CERTS_DIR / "ca.key"),
+            "-set_serial", "100", "-days", "1", "-sha256",
+            "-extfile", str(intermediate.with_suffix(".ext")),
+            "-out", str(intermediate.with_suffix(".crt")),
+        ], check=True, capture_output=True)
+        leaf = Path(cls.temp.name) / "chained-server.crt"
+        subprocess.run([
+            "openssl", "x509", "-req", "-in", str(Path(cls.temp.name) / "dns.csr"),
+            "-CA", str(intermediate.with_suffix(".crt")), "-CAkey", str(CERTS_DIR / "client.key"),
+            "-set_serial", "101", "-days", "1", "-sha256",
+            "-extfile", str(Path(cls.temp.name) / "dns.ext"), "-out", str(leaf),
+        ], check=True, capture_output=True)
+        chain = Path(cls.temp.name) / "fullchain.pem"
+        chain.write_bytes(leaf.read_bytes() + intermediate.with_suffix(".crt").read_bytes())
+        cls.certificates["fullchain"] = str(chain)
+        cls.certificates["missing_intermediate"] = str(leaf)
+
+    async def check_identity(self, host, certificate, *, accepted, trusted=True,
+                             client_auth=True, default_trust=False):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -62,6 +93,7 @@ class TestTlsIdentity(unittest.IsolatedAsyncioTestCase):
             port, tls=True, ca_file=str(CERTS_DIR / "ca.crt"),
             cert_file=self.certificates[certificate],
             key_file=str(CERTS_DIR / "server.key"),
+            require_client_cert=client_auth,
         )
         opened = []
 
@@ -74,9 +106,9 @@ class TestTlsIdentity(unittest.IsolatedAsyncioTestCase):
         await server.start()
         context = connect(
             f"webstreams://{host}:{port}",
-            ca_file=str(CERTS_DIR / ("ca.crt" if trusted else "client.crt")),
-            cert_file=str(CERTS_DIR / "client.crt"),
-            key_file=str(CERTS_DIR / "client.key"),
+            ca_file="" if default_trust else str(CERTS_DIR / ("ca.crt" if trusted else "client.crt")),
+            cert_file=str(CERTS_DIR / "client.crt") if client_auth else "",
+            key_file=str(CERTS_DIR / "client.key") if client_auth else "",
         )
         async def exchange():
             async with context as client:
@@ -117,6 +149,69 @@ class TestTlsIdentity(unittest.IsolatedAsyncioTestCase):
 
     async def test_untrusted_certificate_rejected(self):
         await self.check_identity("localhost", "dns", accepted=False, trusted=False)
+
+    async def test_normal_tls_without_client_certificate(self):
+        await self.check_identity("localhost", "dns", accepted=True, client_auth=False)
+
+    async def test_normal_tls_sends_intermediate_chain(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "SSL_CERT_FILE": str(CERTS_DIR / "ca.crt"), "SSL_CERT_DIR": directory,
+        }):
+            for certificate, accepted in (("fullchain", True), ("missing_intermediate", False)):
+                with self.subTest(certificate=certificate):
+                    await self.check_identity("localhost", certificate, accepted=accepted,
+                                              client_auth=False, default_trust=True)
+
+    async def test_default_ca_file_and_host_verification(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "SSL_CERT_FILE": str(CERTS_DIR / "ca.crt"), "SSL_CERT_DIR": directory,
+        }):
+            for host, certificate, accepted in (
+                ("localhost", "dns", True), ("127.0.0.1", "ip", True),
+                ("localhost", "wrong_dns", False), ("127.0.0.1", "wrong_ip", False),
+                ("localhost", "cn_dns", False),
+            ):
+                with self.subTest(host=host, certificate=certificate):
+                    await self.check_identity(host, certificate, accepted=accepted,
+                                              client_auth=False, default_trust=True)
+
+    async def test_explicit_ca_replaces_default_roots(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "SSL_CERT_FILE": str(CERTS_DIR / "ca.crt"), "SSL_CERT_DIR": directory,
+        }):
+            await self.check_identity("localhost", "dns", accepted=False,
+                                      trusted=False, client_auth=False)
+
+    async def test_empty_default_store_does_not_disable_verification(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "SSL_CERT_FILE": str(Path(directory) / "missing.pem"), "SSL_CERT_DIR": directory,
+        }):
+            await self.check_identity("localhost", "dns", accepted=False,
+                                      client_auth=False, default_trust=True)
+
+    async def test_default_ca_directory_is_loaded_lazily(self):
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copy(CERTS_DIR / "ca.crt", Path(directory) / "root.pem")
+            subprocess.run(["openssl", "rehash", directory], check=True, capture_output=True)
+            # Also test an OpenSSL path list, where DefaultVerifyPaths.capath is None.
+            for path in (directory, directory + os.pathsep + str(Path(directory) / "other")):
+                with self.subTest(path=path), patch.dict(os.environ, {
+                    "SSL_CERT_FILE": str(Path(directory) / "missing.pem"), "SSL_CERT_DIR": path,
+                }):
+                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                    context.load_default_certs()
+                    self.assertEqual(context.get_ca_certs(), [])
+                    await self.check_identity("localhost", "dns", accepted=True,
+                                              client_auth=False, default_trust=True)
+
+    async def test_in_memory_platform_roots(self):
+        roots = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        roots.load_verify_locations(cafile=str(CERTS_DIR / "ca.crt"))
+        # Simulate roots supplied by a platform store without a CA file/directory.
+        with patch("web_stream.client._default_trust", return_value=(
+                tuple(roots.get_ca_certs(binary_form=True)), "")):
+            await self.check_identity("localhost", "dns", accepted=True,
+                                      client_auth=False, default_trust=True)
 
     async def test_sni_for_dns_only(self):
         for host, expected in (("localhost", "localhost"), ("127.0.0.1", None)):

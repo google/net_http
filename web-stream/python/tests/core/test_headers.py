@@ -21,7 +21,7 @@ class TestHeaders(unittest.IsolatedAsyncioTestCase):
                     received.extend(conn.request_headers)
                     await conn.send("ready")
 
-                server_tls = dict(ca_file=str(CERTS / "ca.crt"),
+                server_tls = dict(require_client_cert=True, ca_file=str(CERTS / "ca.crt"),
                                   cert_file=str(CERTS / "server.crt"),
                                   key_file=str(CERTS / "server.key")) if tls else {}
                 client_tls = dict(ca_file=str(CERTS / "ca.crt"),
