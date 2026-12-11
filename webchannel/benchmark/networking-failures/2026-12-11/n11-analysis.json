@@ -1,0 +1,1699 @@
+{
+  "trials": [
+    {
+      "trial": "t7-h2-r1",
+      "case": "t7",
+      "protocolRequested": "h2",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.053014,
+      "activeToInactiveVerifiedSeconds": 90.472837,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 40.027878
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 10.199215
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 12.197438
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.585199,
+          "errors": [],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.382478
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.381043
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": false,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.380214,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 18.351117
+            }
+          ],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.247937
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": 18.351339
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.226608,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 14.394789
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 14.39073,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 18.351774
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 18.355246
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 18.354145,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 40.029168
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 29.375788,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 40.024818
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 3,
+        "otherProtocols": [
+          "h2"
+        ],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": null
+    },
+    {
+      "trial": "t7-h2-r2",
+      "case": "t7",
+      "protocolRequested": "h2",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.018558,
+      "activeToInactiveVerifiedSeconds": 90.439926,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 42.158678
+        }
+      ],
+      "pathEvents": [],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.63733,
+          "errors": [],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.472363
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.469885
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": false,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.470133,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 18.332431
+            }
+          ],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.339541
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": 18.332647
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.216653,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 14.240663
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 14.237125,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 18.333012
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 18.336965
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 18.336528,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 26.272188
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 26.2725
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 26.276781,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 34.209368
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 34.209702
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 32.789851,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 42.154603
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 42.154923
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 41.882034,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 42.161526
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 5,
+        "otherProtocols": [
+          "h2"
+        ],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": null
+    },
+    {
+      "trial": "t7-h2-r3",
+      "case": "t7",
+      "protocolRequested": "h2",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.129372,
+      "activeToInactiveVerifiedSeconds": 90.551377,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 40.938053
+        }
+      ],
+      "pathEvents": [],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.583286,
+          "errors": [],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.417256
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.414991
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": false,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.414351,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 18.340731
+            }
+          ],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.2857
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": 18.341011
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.216636,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 12.449513
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 12.445974,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 18.341422
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 18.346905
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h2",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 18.344685,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 40.940432
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 30.63938,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 40.935861
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 3,
+        "otherProtocols": [
+          "h2"
+        ],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": null
+    },
+    {
+      "trial": "t7-h3-r1",
+      "case": "t7",
+      "protocolRequested": "h3",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.057355,
+      "activeToInactiveVerifiedSeconds": 90.479502,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 43.182322
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 14.774907
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 19.761757
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 34.816683
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 39.803707
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 49.819345
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 54.759265
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 59.807772
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 64.773647
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 69.801306
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 84.760981
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 89.808224
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.575732,
+          "errors": [],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.424811
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.422641
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": false,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.422784,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1005,
+              "secondsFromActiveReceipt": 6.972775
+            }
+          ],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.366329
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": 6.972866
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.210269,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1005,
+              "secondsFromActiveReceipt": 6.973333
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 6.975235
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 6.97403,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 43.185073
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 6.977263,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 24.860438
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 31.269242,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 43.179484
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "h3-observed-no-known-fallback",
+        "h3Transactions": 3,
+        "unknownTransactions": 4,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": true,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": null
+    },
+    {
+      "trial": "t7-h3-r2",
+      "case": "t7",
+      "protocolRequested": "h3",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.093031,
+      "activeToInactiveVerifiedSeconds": 90.514435,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 39.946852
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 62.960253
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 67.937227
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 82.948923
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.663825,
+          "errors": [],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.560872
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.557898
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": false,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.558318,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1005,
+              "secondsFromActiveReceipt": 6.886649
+            }
+          ],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.508031
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": 6.886942
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.212823,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1005,
+              "secondsFromActiveReceipt": 6.88747
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 6.889598
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 6.889206,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 39.948307
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 6.89153,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 22.681079
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 28.464736,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 39.943254
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "h3-observed-no-known-fallback",
+        "h3Transactions": 3,
+        "unknownTransactions": 4,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": true,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": null
+    },
+    {
+      "trial": "t7-h3-r3",
+      "case": "t7",
+      "protocolRequested": "h3",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.202594,
+      "activeToInactiveVerifiedSeconds": 90.627668,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 39.234853
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 56.21168
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 61.216866
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 71.215508
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 74.332553
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 81.16881
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 89.117821
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 89.895701
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 90.081504
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.543586,
+          "errors": [],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.458539
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.456334
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": false,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": -10.456954,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1005,
+              "secondsFromActiveReceipt": 7.051916
+            }
+          ],
+          "states": [
+            {
+              "readyState": 2,
+              "status": 200,
+              "secondsFromActiveReceipt": -10.382189
+            },
+            {
+              "readyState": 3,
+              "status": 200,
+              "secondsFromActiveReceipt": 7.052006
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.219331,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1005,
+              "secondsFromActiveReceipt": 7.052262
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 7.053094
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "h3",
+              "reusedConnection": true,
+              "socketLabel": "socket-1"
+            }
+          ]
+        },
+        {
+          "category": "backchannel",
+          "method": "GET",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 7.054065,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 39.238305
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 2,
+          "startSecondsFromActiveReceipt": 7.055245,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 21.807186
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        },
+        {
+          "category": "forward",
+          "method": "POST",
+          "attempt": 3,
+          "startSecondsFromActiveReceipt": 28.245269,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 39.231582
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "h3-observed-no-known-fallback",
+        "h3Transactions": 3,
+        "unknownTransactions": 4,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": true,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": null
+    },
+    {
+      "trial": "t8-h2-r1",
+      "case": "t8",
+      "protocolRequested": "h2",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.014761,
+      "activeToInactiveVerifiedSeconds": 90.434611,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 45.399251
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 0.388354
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.392738,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 45.404939
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 2,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": "The blocked handshake cannot establish the negotiated protocol"
+    },
+    {
+      "trial": "t8-h2-r2",
+      "case": "t8",
+      "protocolRequested": "h2",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.06865,
+      "activeToInactiveVerifiedSeconds": 90.490511,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 8.35625
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 0.394281
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.398104,
+          "errors": [
+            {
+              "domain": "NSURLErrorDomain",
+              "code": -1001,
+              "secondsFromActiveReceipt": 8.35268
+            }
+          ],
+          "states": [
+            {
+              "readyState": 3,
+              "status": 0,
+              "secondsFromActiveReceipt": 8.353874
+            }
+          ],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 2,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": "The blocked handshake cannot establish the negotiated protocol"
+    },
+    {
+      "trial": "t8-h2-r3",
+      "case": "t8",
+      "protocolRequested": "h2",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.158387,
+      "activeToInactiveVerifiedSeconds": 90.580318,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 45.416185
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 0.403984
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.408559,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 45.4214
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 2,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": "The blocked handshake cannot establish the negotiated protocol"
+    },
+    {
+      "trial": "t8-h3-r1",
+      "case": "t8",
+      "protocolRequested": "h3",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.113182,
+      "activeToInactiveVerifiedSeconds": 90.532518,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 45.397509
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 0.38602
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 3.516738
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 13.525798
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.388721,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 45.40379
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 2,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": "h3 is configured, but a blocked handshake cannot establish the negotiated protocol"
+    },
+    {
+      "trial": "t8-h3-r2",
+      "case": "t8",
+      "protocolRequested": "h3",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.133491,
+      "activeToInactiveVerifiedSeconds": 90.562327,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 45.421733
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 0.411036
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.413534,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 45.427678
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 2,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": "h3 is configured, but a blocked handshake cannot establish the negotiated protocol"
+    },
+    {
+      "trial": "t8-h3-r3",
+      "case": "t8",
+      "protocolRequested": "h3",
+      "outcome": "observed",
+      "activeToDisableRequestSeconds": 90.153976,
+      "activeToInactiveVerifiedSeconds": 90.576868,
+      "wifiProbeOutcomes": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "sdkErrors": [
+        {
+          "code": 1,
+          "secondsFromActiveReceipt": 45.398518
+        }
+      ],
+      "pathEvents": [
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 0.388267
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 60.168483
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 62.047121
+        },
+        {
+          "status": "satisfied",
+          "wifi": true,
+          "cellular": false,
+          "secondsFromActiveReceipt": 72.042591
+        }
+      ],
+      "attempts": [
+        {
+          "category": "handshake",
+          "method": "POST",
+          "attempt": 1,
+          "startSecondsFromActiveReceipt": 0.390948,
+          "errors": [
+            {
+              "domain": "com.google.GTMSessionFetcher",
+              "code": -7,
+              "secondsFromActiveReceipt": 45.405486
+            }
+          ],
+          "states": [],
+          "transactions": [
+            {
+              "protocol": "unknown",
+              "reusedConnection": false,
+              "socketLabel": null
+            }
+          ]
+        }
+      ],
+      "connectivityTestRequestsDuringFault": 1,
+      "protocolEvidence": {
+        "coverage": "unconfirmed",
+        "h3Transactions": 0,
+        "unknownTransactions": 2,
+        "otherProtocols": [],
+        "h3ObservedWithoutKnownFallback": false,
+        "note": "Unknown transactions are not h3 evidence; baseline h3 is checked before faults."
+      },
+      "protocolLimitation": "h3 is configured, but a blocked handshake cannot establish the negotiated protocol"
+    }
+  ],
+  "limitations": [
+    "Socket labels express equality of logged task-metric endpoint tuples within one trial, not proof of connection survival or teardown.",
+    "Host receipt timestamps bracket router state and do not pinpoint packet transitions.",
+    "T8 h3 was configured and verified in a separate preflight; no protocol can be confirmed on a blocked handshake."
+  ]
+}

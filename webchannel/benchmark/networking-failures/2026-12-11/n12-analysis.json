@@ -1,0 +1,236 @@
+[
+  {
+    "trial": "h3-r1",
+    "outcome": "observed",
+    "sdkErrorCodes": [],
+    "wifiProbeOutcomes": [
+      "timeout",
+      "timeout",
+      "timeout",
+      "timeout"
+    ],
+    "qlogFileCount": 17,
+    "mainPingTrace": {
+      "observedTraceSeconds": 25.564158,
+      "sentPingPackets": [
+        {
+          "seconds": 0.050225,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.192098,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.233275,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.312902,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.46667,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.778849,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 21.397439,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 22.630662,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 24.55981,
+          "packetType": "1RTT"
+        }
+      ],
+      "sentPingIntervalsSeconds": [
+        20.141873,
+        0.04117699999999758,
+        0.07962700000000211,
+        0.15376799999999946,
+        0.31217900000000043,
+        0.6185899999999975,
+        1.2332230000000024,
+        1.9291479999999979
+      ],
+      "transportParameters": [
+        {
+          "owner": "local",
+          "maxIdleTimeoutMs": 0,
+          "seconds": 0.000308
+        },
+        {
+          "owner": "remote",
+          "maxIdleTimeoutMs": 240000,
+          "seconds": 0.043141
+        }
+      ]
+    },
+    "protocolCounts": {
+      "h3": 2,
+      "h2": 2
+    },
+    "requests": [
+      {
+        "attempt": 1,
+        "startSecondsFromActiveHostReceipt": -10.56594745797338,
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1001,
+            "secondsAfterStart": 25.470939916667703
+          }
+        ],
+        "timeouts": []
+      },
+      {
+        "attempt": 1,
+        "startSecondsFromActiveHostReceipt": 14.90782575000776,
+        "errors": [
+          {
+            "domain": "com.google.GTMSessionFetcher",
+            "code": -7,
+            "secondsAfterStart": 44.67602116666967
+          }
+        ],
+        "timeouts": []
+      }
+    ],
+    "limits": [
+      "Main trace selected by matching request stream identifiers and sent-PING events; qlog does not expose HTTP request headers.",
+      "Qlog trace-relative times cannot be directly equated to router host receipts without a verified time mapping.",
+      "PING and packet-loss events do not alone establish the cause of a transport error."
+    ]
+  },
+  {
+    "trial": "h3-r2",
+    "outcome": "observed",
+    "sdkErrorCodes": [],
+    "wifiProbeOutcomes": [
+      "timeout",
+      "timeout",
+      "timeout",
+      "timeout"
+    ],
+    "qlogFileCount": 1,
+    "mainPingTrace": {
+      "observedTraceSeconds": 50.172798,
+      "sentPingPackets": [
+        {
+          "seconds": 0.066895,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.208987,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.27118,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.398232,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 20.654362,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 21.156624,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 22.165791,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 24.175995,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 28.200203,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 36.243416,
+          "packetType": "1RTT"
+        },
+        {
+          "seconds": 40.213591,
+          "packetType": "1RTT"
+        }
+      ],
+      "sentPingIntervalsSeconds": [
+        20.142092,
+        0.06219300000000061,
+        0.12705199999999905,
+        0.25612999999999886,
+        0.5022620000000018,
+        1.009166999999998,
+        2.0102040000000017,
+        4.024207999999998,
+        8.043213000000005,
+        3.9701749999999976
+      ],
+      "transportParameters": [
+        {
+          "owner": "local",
+          "maxIdleTimeoutMs": 0,
+          "seconds": 0.000401
+        },
+        {
+          "owner": "remote",
+          "maxIdleTimeoutMs": 240000,
+          "seconds": 0.060656
+        }
+      ]
+    },
+    "protocolCounts": {
+      "h3": 3,
+      "h2": 2
+    },
+    "requests": [
+      {
+        "attempt": 1,
+        "startSecondsFromActiveHostReceipt": -10.653583083010744,
+        "errors": [
+          {
+            "domain": "com.google.GTMSessionFetcher",
+            "code": -7,
+            "secondsAfterStart": 45.05944583333621
+          }
+        ],
+        "timeouts": [
+          {
+            "secondsAfterStart": 45.05336037500092
+          }
+        ]
+      },
+      {
+        "attempt": 2,
+        "startSecondsFromActiveHostReceipt": 34.405200875015,
+        "errors": [
+          {
+            "domain": "com.google.GTMSessionFetcher",
+            "code": -7,
+            "secondsAfterStart": 25.2404907083328
+          }
+        ],
+        "timeouts": []
+      }
+    ],
+    "limits": [
+      "Main trace selected by matching request stream identifiers and sent-PING events; qlog does not expose HTTP request headers.",
+      "Qlog trace-relative times cannot be directly equated to router host receipts without a verified time mapping.",
+      "PING and packet-loss events do not alone establish the cause of a transport error."
+    ]
+  }
+]

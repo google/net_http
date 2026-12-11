@@ -29,9 +29,11 @@ observations. Existing back-channels continued receiving data despite new
 probe timeouts, so those are not treated as verified blackholes. Further NLC
 blackhole tests were skipped in accordance with the maintainer's direction.
 
-N6 remains pending the maintainer's explicit go-ahead for the server fix; N10
-requires a second device or iOS version. N1, the requested N2 addition, N7 and
-N8 have the observations above. Each N8 combination has one run.
+At the time of these observations N6 awaited the server-fix go-ahead and N10
+required a second device or iOS version. The later [N10 report](../2026-12-11/report.md)
+and [N6 follow-up](../2026-12-11/n6-n11-n12.md) cover those cases. N1, the
+requested N2 addition, N7 and N8 have the observations above. Each N8
+combination has one run.
 
 ## Privacy and timing
 
