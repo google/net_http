@@ -103,7 +103,7 @@ class TestNativeThreading(unittest.IsolatedAsyncioTestCase):
     async def test_bidirectional_traffic_on_separate_workers(self):
         for tls in (False, True):
             with self.subTest(tls=tls):
-                options = dict(ca_file=str(CERTS / "ca.crt"),
+                options = dict(require_client_cert=True, ca_file=str(CERTS / "ca.crt"),
                                cert_file=str(CERTS / "server.crt"),
                                key_file=str(CERTS / "server.key")) if tls else {}
                 client_options = dict(ca_file=str(CERTS / "ca.crt"),

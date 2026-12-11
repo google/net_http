@@ -42,6 +42,7 @@ class TestWebStreamClientE2E(unittest.TestCase):
             f"--ca_cert={os.path.join(CERTS_DIR, 'ca.crt')}",
             f"--server_cert={os.path.join(CERTS_DIR, 'server.crt')}",
             f"--server_key={os.path.join(CERTS_DIR, 'server.key')}",
+            "--require_client_cert=true",
         ]
         
         # Start server in background

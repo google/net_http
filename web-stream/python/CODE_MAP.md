@@ -11,6 +11,11 @@ see the [C++ code map](../cpp/CODE_MAP.md) for framing and transport internals.
 
 The asyncio API defaults to HTTP/1.1 plain/TLS and supports explicit plaintext
 HTTP/2 (`http_version="2"`, h2c prior knowledge). HTTP/2 TLS remains unexposed.
+TLS listeners default to normal TLS and accept `require_client_cert=True`
+for mTLS. For TLS clients without an explicit CA file, `client._default_trust`
+loads Python's platform roots off-loop, within the opening deadline and before
+Runtime acquisition. DER roots and hashed CA paths cross the command queue as
+native data, not Python objects; explicit CA files bypass default trust loading.
 
 ```text
 asyncio thread

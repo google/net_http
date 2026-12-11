@@ -19,7 +19,7 @@ class TestServerClose(unittest.IsolatedAsyncioTestCase):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         options = dict(
-            port=port, tls=tls, ca_file=str(CERTS_DIR / "ca.crt"),
+            port=port, tls=tls, require_client_cert=tls, ca_file=str(CERTS_DIR / "ca.crt"),
             cert_file=str(CERTS_DIR / "server.crt"),
             key_file=str(CERTS_DIR / "server.key"),
         )

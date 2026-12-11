@@ -47,6 +47,8 @@ class TlsServer {
   ~TlsServer();
 
   bool Init();
+  // Configure before Init(); true enables mTLS.
+  void SetRequireClientCertificate(bool required) { require_client_cert_ = required; }
   void SetHost(std::string host) { host_ = std::move(host); }
   int bound_port() const;
   // Event-loop-thread-only: stop accepting, retaining established streams.
@@ -77,6 +79,7 @@ class TlsServer {
   std::string ca_file_;
   std::string cert_file_;
   std::string key_file_;
+  bool require_client_cert_ = false;
 
   evconnlistener* listener_;
 

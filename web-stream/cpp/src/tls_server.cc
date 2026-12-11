@@ -56,7 +56,7 @@ bool TlsServer::Init() {
   tls_ctx_.set_certificate_file(cert_file_);
   tls_ctx_.set_private_key_file(key_file_);
 
-  if (!tls_ctx_.Init(true)) {
+  if (!tls_ctx_.Init(true, require_client_cert_)) {
     VLOG(1) << "Failed to init TLS context";
 
     return false;

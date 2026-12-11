@@ -41,7 +41,7 @@ dependencies, and ASGI middleware. Register routes with `@app.websocket()` or a
 FastAPI `APIRouter.websocket()` as usual.
 
 `mount_web_stream(app, port, tls=False, ca_file="", cert_file="", key_file="",
-**server_options) -> WebStreamServer` configures the listener but does not start
+*, require_client_cert=False, **server_options) -> WebStreamServer` configures the listener but does not start
 it immediately. Pass `host`, `runtime`, limits, and timeouts as
 [server options](asyncio-api.md#server-serve-and-webstreamserver). The host's
 lifespan starts/stops the returned server; applications should not separately
@@ -93,6 +93,13 @@ ports or arrange external routing; a shared fixed web-stream port is not
 automatically supported. No Uvicorn plugin or shared HTTP listener is installed.
 The experimental adapter's compatibility limits below still apply, including
 missing peer addresses and unsupported handshake negotiation.
+
+For normal TLS, pass `tls=True` with the server's `cert_file` and `key_file`;
+clients can omit their own certificates. Client certificates are not required
+by default. Set `require_client_cert=True` and a trusted client CA file to enable
+mTLS, including when migrating an existing mTLS listener. A client with an
+empty `ca_file` uses Python's default CA trust; a private CA still needs an
+explicit CA file. See [TLS setup](asyncio-api.md#tls-identity-verification).
 
 Migration from the previous FastAPI helper:
 

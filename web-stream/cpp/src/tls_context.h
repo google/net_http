@@ -18,6 +18,7 @@
 #define WEB_STREAM_CPP_SRC_TLS_CONTEXT_H_
 
 #include <string>
+#include <vector>
 
 #include <openssl/ssl.h>
 #include <openssl/err.h>
@@ -31,14 +32,20 @@ class TlsContext {
   void set_private_key_file(const std::string& private_key_path);
   void set_ca_file(const std::string& ca_path);
 
+  // Override client default roots with the host runtime's DER roots and hashed
+  // CA directory. An empty supplied store stays empty (no fallback).
+  void set_default_trust(std::vector<std::string> certificates,
+                         std::string directory);
+
   const std::string& certificate_file() const;
   const std::string& private_key_file() const;
   const std::string& ca_file() const;
 
   // Initialize the SSL_CTX. If is_server is true, it is configured for a server
-  // and requires client certificates (mTLS). If is_server is false, it is
-  // configured for a client and verifies the server.
-  bool Init(bool is_server);
+  // without requiring client certificates. Pass require_client_cert=true
+  // for mTLS. Clients always verify the server; without an
+  // explicit CA file, use supplied default roots or native default CA paths.
+  bool Init(bool is_server, bool require_client_cert = false);
 
   SSL_CTX* ssl_ctx() const;
 
@@ -50,6 +57,9 @@ class TlsContext {
   std::string certificate_file_;
   std::string private_key_file_;
   std::string ca_file_;
+  bool default_trust_supplied_ = false;
+  std::vector<std::string> default_certificates_;
+  std::string default_ca_directory_;
 
   SSL_CTX* ssl_ctx_;
 };

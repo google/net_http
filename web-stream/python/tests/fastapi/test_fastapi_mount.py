@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import socket
+from pathlib import Path
 import unittest
 from unittest.mock import AsyncMock
 
@@ -12,6 +13,25 @@ from fastapi import APIRouter, Depends, FastAPI, WebSocket, WebSocketDisconnect
 
 
 class TestFastAPIMount(unittest.IsolatedAsyncioTestCase):
+    async def test_normal_tls_without_client_certificate(self):
+        certs = Path(__file__).resolve().parents[3] / "cpp" / "certs"
+        app = FastAPI()
+
+        @app.websocket("/secure")
+        async def secure(ws: WebSocket):
+            await ws.accept()
+            self.assertEqual(ws.scope["scheme"], "wss")
+            await ws.send_text("server authenticated")
+
+        server = mount_web_stream(
+            app, port=0, host="127.0.0.1", tls=True,
+            cert_file=str(certs / "server.crt"), key_file=str(certs / "server.key"))
+        async with self.lifespan(app):
+            self.assertFalse(server.require_client_cert)
+            async with connect(f"webstreams://127.0.0.1:{server.port}/secure",
+                               ca_file=str(certs / "ca.crt")) as client:
+                self.assertEqual(await asyncio.wait_for(client.recv(), 2), "server authenticated")
+
     @asynccontextmanager
     async def lifespan(self, app):
         """Drive the real ASGI lifespan entry point as a hosting server would."""

@@ -29,11 +29,18 @@ void TlsContext::set_certificate_file(const std::string& file) { certificate_fil
 void TlsContext::set_private_key_file(const std::string& file) { private_key_file_ = file; }
 void TlsContext::set_ca_file(const std::string& file) { ca_file_ = file; }
 
+void TlsContext::set_default_trust(std::vector<std::string> certificates,
+                                   std::string directory) {
+  default_trust_supplied_ = true;
+  default_certificates_ = std::move(certificates);
+  default_ca_directory_ = std::move(directory);
+}
+
 const std::string& TlsContext::certificate_file() const { return certificate_file_; }
 const std::string& TlsContext::private_key_file() const { return private_key_file_; }
 const std::string& TlsContext::ca_file() const { return ca_file_; }
 
-bool TlsContext::Init(bool is_server) {
+bool TlsContext::Init(bool is_server, bool require_client_cert) {
   if (ssl_ctx_) {
     SSL_CTX_free(ssl_ctx_);
     ssl_ctx_ = nullptr;
@@ -58,12 +65,40 @@ bool TlsContext::Init(bool is_server) {
 
       return false;
     }
+  } else if (!is_server) {
+    if (default_trust_supplied_) {
+      // Python's ssl context includes platform roots (including Windows stores).
+      // Hashed CA directories are loaded lazily, so carry those separately.
+      if (!default_ca_directory_.empty() &&
+          SSL_CTX_load_verify_locations(ssl_ctx_, nullptr,
+                                        default_ca_directory_.c_str()) != 1) {
+        VLOG(1) << "Error loading default CA directory";
+        return false;
+      }
+      for (const auto& der : default_certificates_) {
+        const auto* begin = reinterpret_cast<const unsigned char*>(der.data());
+        const auto* next = begin;
+        X509* certificate = d2i_X509(nullptr, &next, der.size());
+        const bool valid = certificate && next == begin + der.size() &&
+            X509_STORE_add_cert(SSL_CTX_get_cert_store(ssl_ctx_), certificate) == 1;
+        X509_free(certificate);
+        if (!valid) {
+          VLOG(1) << "Error loading default CA certificate";
+          return false;
+        }
+      }
+    } else if (SSL_CTX_set_default_verify_paths(ssl_ctx_) != 1) {
+      VLOG(1) << "Error loading default CA paths";
+      return false;
+    }
   }
 
-  // Set verification mode for mTLS
+  // Client verification remains mandatory. Servers can opt out of mTLS.
   if (is_server) {
     SSL_CTX_set_verify(ssl_ctx_,
-                       SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
+                       require_client_cert
+                           ? SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT
+                           : SSL_VERIFY_NONE,
                        nullptr);
   } else {
     SSL_CTX_set_verify(ssl_ctx_, SSL_VERIFY_PEER, nullptr);
@@ -71,9 +106,8 @@ bool TlsContext::Init(bool is_server) {
 
   // Load own certificate and key
   if (!certificate_file_.empty() && !private_key_file_.empty()) {
-    int cert_rv = SSL_CTX_use_certificate_file(ssl_ctx_,
-                                               certificate_file_.c_str(),
-                                               SSL_FILETYPE_PEM);
+    int cert_rv = SSL_CTX_use_certificate_chain_file(ssl_ctx_,
+                                                     certificate_file_.c_str());
     if (cert_rv <= 0) {
       VLOG(1) << "Error loading certificate file: " << certificate_file_;
 
@@ -95,8 +129,9 @@ bool TlsContext::Init(bool is_server) {
 
       return false;
     }
-  } else {
-    VLOG(1) << "Warning: cert_path or key_path is empty. mTLS may fail.";
+  } else if (is_server || !certificate_file_.empty() || !private_key_file_.empty()) {
+    VLOG(1) << "A server certificate/key pair, or both client certificate/key files, is required";
+    return false;
   }
 
   return true;

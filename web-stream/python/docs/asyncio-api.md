@@ -38,7 +38,7 @@ returns a connector with three uses:
 | Argument | Accepted values and behavior |
 | --- | --- |
 | `uri` | String with host and optional port/path/query. `webstream://` and `http://` select plain transport, default port 80; `webstreams://` and `https://` select TLS, default port 443. These aliases still use the web-stream protocol. Path defaults to `/`; query is preserved. Userinfo and fragments are rejected. |
-| `ca_file`, `cert_file`, `key_file` | PEM file paths, default empty strings; relevant to TLS. See [TLS setup](#tls-identity-verification). |
+| `ca_file`, `cert_file`, `key_file` | PEM file paths, default empty strings. An empty client `ca_file` uses Python's default CA trust; an explicit file replaces it. Client certificate/key are optional unless the peer requires mTLS. See [TLS setup](#tls-identity-verification). |
 | `http_version` | `"1.1"` (default) or `"2"`. HTTP/2 is plaintext h2c with prior knowledge; TLS plus `"2"` raises `ValueError`. There is no automatic negotiation, HTTP/1.1 Upgrade, or fallback. |
 | `additional_headers` | `None`, a mapping of string names to string values, or an iterable of `(name, value)` pairs. Objects with `raw_items()` are supported. Copied at connector creation, including one-shot iterators; duplicate fields and their order are preserved across reconnections. Names are ASCII HTTP tokens; values are encoded as Latin-1. |
 | `runtime` | An explicit `Runtime`, or `None` for the shared default Runtime of the current asyncio loop. |
@@ -110,8 +110,9 @@ before starting a lower-level server with `server.set_stream_handler(handler)`.
 | `host` | `None`: IPv4 wildcard listener. Use `"127.0.0.1"` for local-only examples. Host names use IPv4; numeric IPv6 addresses are also supported. |
 | `port` | `None` in `serve()` means 0; 0 selects an available port, readable as `server.port` after startup. `WebStreamServer` requires a port argument (integer 0–65535). |
 | `tls` | `False`; `True` selects the native TLS/mTLS server. |
+| `require_client_cert` | `False` selects server-authenticated TLS without client certificates. With `tls=True`, pass `True` to require mTLS. Ignored by plain transport; must be a bool. |
 | `http_version` | `"1.1"`; `"2"` selects h2c. TLS with `"2"` is unsupported and rejected. |
-| `ca_file`, `cert_file`, `key_file` | Empty strings; provide trusted client CA and server certificate/key files for TLS. |
+| `ca_file`, `cert_file`, `key_file` | Empty strings. TLS requires a server certificate/key pair; mTLS additionally needs a trusted client CA file. A normal TLS server does not need a CA file. |
 | `runtime`, `limits`, individual limits, `close_timeout` | Same choices as the client; applied to accepted connections. |
 | `max_connections` | `10000`; cap on native active handshakes plus established streams. 0 disables the cap; negative values are rejected. |
 | `shutdown_timeout` | `5.0` seconds, non-negative; handler grace period after closing connections, followed by cancellation and joining. This is not a total shutdown deadline. |
@@ -120,7 +121,8 @@ before starting a lower-level server with `server.set_stream_handler(handler)`.
 The constructor is `WebStreamServer(port, tls=False, ca_file="", cert_file="",
 key_file="", connection_cls=WebStreamServerConnection, *, runtime=None,
 limits=None, max_connections=10000, shutdown_timeout=5.0, close_timeout=5.0,
-host=None, max_size=..., max_queue=..., write_limit=..., http_version="1.1")`.
+host=None, max_size=..., max_queue=..., write_limit=..., http_version="1.1",
+require_client_cert=False)`.
 
 Custom `connection_cls` constructors receive
 `(runtime, identifier, path, *, limits, close_timeout)` and must derive from
@@ -151,18 +153,49 @@ connection at a time.
 
 ## TLS identity verification
 
-TLS connections verify the certificate chain against `ca_file` and the URI host
+TLS clients verify the certificate chain against their configured CA trust and the URI host
 against the certificate's Subject Alternative Names (SAN). DNS hosts require a
 matching DNS SAN and are sent via SNI; IP literals require a matching IP SAN.
-A Common Name alone is not accepted. The native TLS context does not load the
-system CA store automatically: supply a CA file trusted for the peer.
+A Common Name alone is not accepted. When `ca_file` is empty, the Python client
+loads the platform's default CA roots through `ssl.SSLContext.load_default_certs`
+and imports those trust anchors into the native TLS context. Hashed CA directory
+lookups remain available, including `SSL_CERT_DIR` path lists; `SSL_CERT_FILE`
+is also honored. On Windows this includes the roots provided by Python's platform
+store loader. This shares CA trust, not Python SSLContext policy or native OS
+revocation behavior. The TLS handshake still uses the native implementation.
 
-For a client, pass `ca_file="ca.pem"` and, when the peer requires mutual TLS,
-`cert_file="client.pem", key_file="client.key"`. The native server exposed by
-`serve(..., tls=True)` requires client certificates; configure it with the
-trusted client CA and its own server certificate/key. There is no Python option
-to turn off its client-certificate requirement. Empty path defaults do not
-constitute a working TLS configuration. Plain transport ignores TLS file options.
+Default roots are loaded off the asyncio loop for each connection attempt,
+inside `open_timeout`. Failure or cancellation while loading those roots
+releases the client without opening a native connection. An empty/unusable
+trust store never disables certificate verification. An explicit `ca_file="ca.pem"` replaces default roots
+without falling back to them, which is useful for private CAs.
+
+For a normal TLS server, supply its certificate/key:
+
+```python
+async with serve(handler, "127.0.0.1", 8443, tls=True,
+                 cert_file="server.pem", key_file="server.key"):
+    ...
+
+# For a server trusted by the default CA store:
+async with connect("webstreams://example.com:8443/stream") as conn:
+    ...
+```
+
+`require_client_cert=False` is the default, following typical TLS servers.
+To enable mTLS, set `require_client_cert=True` and configure the server's trusted
+client CA and its own certificate/key;
+clients must supply `cert_file="client.pem", key_file="client.key"` as well as
+trusting the server. This client-authentication CA is not automatically taken
+from the system store. Both `ASGIWebSocketAdapter.create_server()` and
+`mount_web_stream()` use the same default and accept `require_client_cert=True`
+for mTLS. Providing a server `ca_file` alone does not enable client authentication.
+Migration from the previous mandatory-mTLS behavior requires explicitly setting
+`require_client_cert=True` on each listener that must continue authenticating clients.
+Missing server identity or an incomplete optional client certificate/key pair
+fails initialization. The certificate PEM may contain the leaf followed by
+intermediate certificates, which are sent to the peer. Plain transport ignores
+TLS certificate options.
 
 ## Connection methods
 

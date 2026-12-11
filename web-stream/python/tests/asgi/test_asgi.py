@@ -395,7 +395,7 @@ class TestASGIIntegration(unittest.IsolatedAsyncioTestCase):
             await send({"type": "websocket.accept"})
             await send({"type": "websocket.send", "text": "TLS"})
 
-        options = dict(tls=True, ca_file=str(certs / "ca.crt"),
+        options = dict(tls=True, require_client_cert=True, ca_file=str(certs / "ca.crt"),
                        cert_file=str(certs / "server.crt"), key_file=str(certs / "server.key"))
         async with ASGIWebSocketAdapter(app).create_server(0, host="127.0.0.1", **options) as server:
             async with connect(f"webstreams://127.0.0.1:{server.port}",

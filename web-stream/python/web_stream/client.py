@@ -1,6 +1,8 @@
 import asyncio
+import os
 import random
 import re
+import ssl
 from collections.abc import Mapping
 from urllib.parse import urlparse
 from typing import Optional
@@ -41,6 +43,18 @@ def _normalize_headers(headers):
     return tuple(fields)
 
 
+def _default_trust():
+    """Load Python's platform CA roots; hashed directories remain lazy."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_default_certs(ssl.Purpose.SERVER_AUTH)
+    roots = tuple(context.get_ca_certs(binary_form=True))
+    paths = ssl.get_default_verify_paths()
+    # Keep raw paths too: SSL_CERT_DIR may be a list of hashed directories,
+    # which get_default_verify_paths().capath reports as None.
+    directory = os.environ.get(paths.openssl_capath_env, paths.openssl_capath) or ""
+    return roots, directory
+
+
 class WebStreamConnection(Connection):
     """Client connection; prefer ``async with web_stream.connect(uri)``.
 
@@ -79,12 +93,17 @@ class WebStreamConnection(Connection):
         return self
 
     async def _open(self):
+        # Load files/platform stores off-loop, within open_timeout, and before
+        # creating a native client. Explicit CA files replace default trust.
+        default_trust = ()
+        if self._options[2] and not self._options[3]:
+            default_trust = await asyncio.to_thread(_default_trust)
         self._runtime, self._owned_runtime = await acquire_runtime(self._requested_runtime)
         self._identifier = next(self._runtime._ids)
         self._runtime._objects[self._identifier] = self
         await self._runtime._request(
             "connect", self._identifier, *self._options, self.limits._native(),
-            self._additional_headers)
+            self._additional_headers, default_trust)
 
 
 def process_exception(error):
@@ -179,8 +198,9 @@ def connect(uri: str, ca_file: str = "", cert_file: str = "", key_file: str = ""
 
     URI schemes webstream/http select plain transport; webstreams/https select
     TLS. http_version="2" selects plaintext HTTP/2 prior knowledge (h2c);
-    "1.1" is the default. The peer must speak web-stream. Supply ca_file and, for mutual TLS,
-    cert_file/key_file. runtime=None shares a default worker per asyncio loop.
+    "1.1" is the default. The peer must speak web-stream. An empty ca_file uses
+    Python's default CA trust; supply ca_file for a private CA and cert_file/key_file
+    for mutual TLS. runtime=None shares a default worker per asyncio loop.
     additional_headers accepts a string mapping or iterable of pairs; fields
     are validated and copied now, preserving duplicates across reconnects.
 
