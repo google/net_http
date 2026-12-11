@@ -1,0 +1,15 @@
+{
+  "name": "webchannel-ts-xplat-experiment",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../js/node_modules/typescript/bin/tsc -p tsconfig.json",
+    "typecheck": "npm run build -- --noEmit && node ../js/node_modules/typescript/bin/tsc -p demo/tsconfig.json",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "test:browser": "node test/browser-smoke.mjs",
+    "analyze:sources": "node scripts/analyze-sources.mjs",
+    "demo:dev": "node ../js/demo/node_modules/vite/bin/vite.js demo --config demo/vite.config.mts",
+    "demo:build": "node ../js/demo/node_modules/vite/bin/vite.js build demo --config demo/vite.config.mts"
+  }
+}
