@@ -25,9 +25,9 @@ Closure artifact is an input to the TypeScript build.
 | `src/wire.ts` | Shared wire constants and queued-message data structure, corresponding to `imported_src/wire.js` |
 | `src/wirev8.ts` | v8 message-map codec and queue offsets, corresponding to `imported_src/wirev8.js` |
 | `src/forwardchannelrequestpool.ts` | Forward request pool: one slot initially, configurable multiplexed limit |
-| `src/events.ts` | Typed `listen` / `listenOnce`, listener removal and disposal |
-| `src/requeststats.ts` | Shared statistics target, reachability and timing events |
-| `src/netutils.ts` | Network diagnostic probe after a request failure |
+| `src/support/events.ts` | Typed `listen` / `listenOnce`, listener removal and disposal |
+| `src/support/requeststats.ts` | Shared statistics target, reachability and timing events |
+| `src/support/netutils.ts` | Network diagnostic probe after a request failure |
 | `lib/` | Ignored tsdown output: ESM modules, generated declarations, source/declaration maps |
 | `tsdown.config.ts` | Distribution build: ESM only, ES2022, neutral platform, preserved module boundaries |
 | `test/` | Legacy comparisons, deterministic protocol/lifecycle tests, Fetch and real HTTP tests |
@@ -43,6 +43,14 @@ Closure artifact is an input to the TypeScript build.
 | `legacy/externs.js` | Public options, events and XHR factory externs |
 | `legacy/check.cjs` | Checks the rebuilt Closure bundle against the original API and shared protocol suites |
 | `legacy-build/` | Ignored leftovers from earlier compiler experiments |
+
+`src/support/` groups the standalone compatibility and diagnostic helpers:
+event/disposal dispatch, telemetry and network probes. These are support
+services rather than wire/session state. `channelrequest.ts` stays with the
+protocol modules because it also owns framing, watchdogs and request completion.
+This is a directory reorganization of existing modules; unlike the separate
+Java-based experiment, it does not yet isolate every HTTP/URI/JSON/timer
+dependency behind an injectable Support interface.
 
 Building with the pinned tsdown requires Node.js `^22.18.0 || ^24.11.0 ||
 >=26.0.0` and npm 11.17+. This is a development-tool requirement; the generated package
@@ -362,8 +370,8 @@ stateDiagram-v2
 | `wire.js` | Shared constants and queued messages in `wire.ts` |
 | `wirev8.js` | Typed message-map codec in `wirev8.ts` |
 | `forwardchannelrequestpool.js` | Native Set-based pool in `forwardchannelrequestpool.ts` |
-| `requeststats.js` | Shared typed event target and the same event constants in `requeststats.ts`; Closure execution hooks were internal and are not exposed |
-| `netutils.js` | Bounded diagnostic probe in `netutils.ts`, with single completion on timeout |
+| `requeststats.js` | Shared typed event target and the same event constants in `support/requeststats.ts`; Closure execution hooks were internal and are not exposed |
+| `netutils.js` | Bounded diagnostic probe in `support/netutils.ts`, with single completion on timeout |
 | `connectionstate.js` | Unused legacy handshake/buffering-result container omitted; the streaming/proxy algorithm keeps its own active flags in `webchannelbase.ts` |
 | `environment.js` | No replacement: expired origin-trial code was disabled by the imported build's `ALLOW_ORIGIN_TRIAL_FEATURES=false` |
 | `webchanneldebug.js` | No Closure logger or payload logging; `disableRedact` is accepted but has no effect |
@@ -372,7 +380,7 @@ stateDiagram-v2
 
 `WebChannelOptions` in `types.ts` corresponds to Closure's
 `goog.net.WebChannel.Options`; that file also contains message, runtime-property
-and native-XHR-factory types. `netutils.ts`, `requeststats.ts`,
+and native-XHR-factory types. `support/netutils.ts`, `support/requeststats.ts`,
 `forwardchannelrequestpool.ts` and `channelrequest.ts` use the imported JS module
 names to make comparison easier; the renames have no protocol significance.
 `wire.ts` and `wirev8.ts` follow the original module boundary; the incremental
@@ -398,7 +406,7 @@ constructor/open/send/close/dispose/runtime APIs remain the same.
 `webchanneldebug.js` was omitted rather than renamed or absorbed by telemetry.
 Request/response/state/exception logging and payload redaction have no
 replacement; `disableRedact` is accepted but has no effect. Statistics and
-reachability events in `requeststats.ts` remain separate from those debug logs.
+reachability events in `support/requeststats.ts` remain separate from those debug logs.
 
 `connectionstate.js` is not the channel lifecycle state enum. It contains only
 nullable `handshakeResult` and `bufferingProxyResult` fields. In the imported

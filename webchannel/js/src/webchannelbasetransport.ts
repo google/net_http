@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * Adapted from imported_src/webchannelbasetransport.js.
  */
-import {ChannelEvent, EventTarget} from './events.js';
+import {ChannelEvent, EventTarget} from './support/events.js';
 import type {Headers, MessageData, MessageMap, RuntimeProperties, WebChannelOptions} from './types.js';
 import {RAW_DATA_KEY} from './wire.js';
 import {WebChannelBase} from './webchannelbase.js';
