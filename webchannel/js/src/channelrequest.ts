@@ -5,7 +5,7 @@
  */
 import type {Headers, WebChannelOptions} from './types.js';
 import type {QueuedMap} from './wire.js';
-import {notifyServerReachabilityEvent as reach, notifyStatEvent, ServerReachability, Stat} from './requeststats.js';
+import {notifyServerReachabilityEvent as reach, notifyStatEvent, ServerReachability, Stat} from './support/requeststats.js';
 
 export enum RequestError {
   STATUS = 0, NO_DATA = 1, TIMEOUT = 2, UNKNOWN_SESSION_ID = 3, BAD_DATA = 4,

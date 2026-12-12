@@ -3,8 +3,8 @@ export {WebChannel, createWebChannelTransport, ChannelError, OpenEvent, CloseEve
   MessageEvent, ErrorEvent} from './webchannelbasetransport.js';
 export type {WebChannelEvent, WebChannelTransport} from './webchannelbasetransport.js';
 export {Event, Stat, ServerReachability, StatEvent, TimingEvent, ServerReachabilityEvent,
-  getStatEventTarget} from './requeststats.js';
-export {EventTarget, ChannelEvent} from './events.js';
+  getStatEventTarget} from './support/requeststats.js';
+export {EventTarget, ChannelEvent} from './support/events.js';
 export type {Headers, MessageData, MessageMap, XmlHttpFactory, WebChannelOptions,
   RuntimeProperties, WebChannelError} from './types.js';
 

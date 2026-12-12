@@ -58,6 +58,13 @@ reports raw data through Handler callbacks. The public wrapper in
 runtime-property adapters. The factory remains a function and returns the same
 public WebChannel API.
 
+Standalone support modules live under `src/support/`: `events.ts` provides
+the Closure-style event/disposal API, `requeststats.ts` provides telemetry,
+and `netutils.ts` provides network diagnostics. Protocol modules and the public
+wrapper remain directly under `src/`. This layout groups existing helpers;
+HTTP, URI, JSON and timer use inside the protocol modules is not yet abstracted
+through a Java-style Support contract.
+
 The separate Closure build writes `dist/`. The original Closure bundle is
 preserved unchanged in `test/fixtures/webchannel_blob_original.js` as a
 historical reference for regression comparisons. Neither Closure bundle is

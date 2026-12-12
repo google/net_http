@@ -8,8 +8,8 @@ import {CHANNEL_VERSION, QueuedMap} from './wire.js';
 import {WireV8} from './wirev8.js';
 import {ChannelRequest, RequestError, sendTerminate, type RequestObserver} from './channelrequest.js';
 import {ForwardChannelRequestPool} from './forwardchannelrequestpool.js';
-import {notifyStatEvent, notifyTimingEvent, Stat} from './requeststats.js';
-import {testNetwork} from './netutils.js';
+import {notifyStatEvent, notifyTimingEvent, Stat} from './support/requeststats.js';
+import {testNetwork} from './support/netutils.js';
 import {WebChannelConstants} from './webchannelconstants.js';
 
 export const ChannelError = {
