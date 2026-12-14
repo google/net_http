@@ -1,0 +1,29 @@
+[package]
+name = "web-stream"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+description = "Asynchronous web-stream clients and servers"
+publish = false
+
+[dependencies]
+bytes = "=1.12.2"
+http = "=1.6.0"
+httparse = "=1.10.1"
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "io-util", "sync", "time", "macros"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "=0.8.5"
+
+[dev-dependencies]
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+
+[profile.release]
+overflow-checks = true

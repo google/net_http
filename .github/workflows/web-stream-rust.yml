@@ -1,0 +1,45 @@
+name: Verify web-stream Rust
+
+on:
+  pull_request:
+    paths: ['web-stream/rust/**', '.github/workflows/web-stream-rust.yml']
+  push:
+    branches: ['main']
+    paths: ['web-stream/rust/**', '.github/workflows/web-stream-rust.yml']
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web-stream/rust
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Verify pinned tool artifacts before installation
+        run: |
+          python3 scripts/test-security.py
+          python3 scripts/bootstrap.py
+          python3 scripts/check-dependencies.py --cargo-home .cargo-home --policy-only
+          image=$(python3 -c 'import json; print(json.load(open("security/toolchains.json"))["build_image"])')
+          docker pull "$image"
+      - name: Fetch and inspect dependencies without compiling them
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-stream-acquire/cargo-home"
+          sh scripts/container.sh acquire "$PWD" "$PWD/.tools" "$RUNNER_TEMP/web-stream-acquire" cargo fetch --locked
+          python3 scripts/check-dependencies.py --cargo-home "$RUNNER_TEMP/web-stream-acquire/cargo-home"
+          sh scripts/container.sh acquire "$PWD" "$PWD/.tools" "$RUNNER_TEMP/web-stream-acquire" cargo-deny check advisories sources licenses bans
+          python3 scripts/check-dependencies.py --cargo-home "$RUNNER_TEMP/web-stream-acquire/cargo-home" --online
+      - name: Build, test and prove without external networking or credentials
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-stream-build/cargo-home"
+          cp -a "$RUNNER_TEMP/web-stream-acquire/cargo-home/registry" "$RUNNER_TEMP/web-stream-build/cargo-home/"
+          sh scripts/container.sh verify "$PWD" "$PWD/.tools" "$RUNNER_TEMP/web-stream-build" sh scripts/check.sh
