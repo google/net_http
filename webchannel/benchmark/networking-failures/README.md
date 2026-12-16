@@ -1,18 +1,27 @@
 # iOS networking-failure experiments
 
+**Start here:** the [2026-12-16 round 2 results and close-out](summary-2026-12-16.md)
+(N1–N12 complete; round 1 item P1 closed; #162 log investigation recorded;
+spec in [§10](../../specs/ios-networking-tests.md#10-round-2-additional-coverage)).
+Earlier summaries: [2026-11-21 round 1 close-out](summary-2026-11-21.md) and
+[2026-11-15 summary](summary-2026-11-15.md).
+
 [Lessons learned](lessons-learned.md): cross-cutting observations, evidence
 limits and guidance for designing future networking-failure experiments.
 
-[Round 2 partial results (December 7–8)](2026-12-07/report.md): cellular and Wi-Fi loss, suspension, flapping, and idle observations; remaining cases are listed in the report.
+Round 2 dated reports:
 
-**Start here:** the [2026-11-21 HTTP/3 results and close-out](summary-2026-11-21.md)
-(see its Close-out section: all test items closed as of 2026-12-01;
-earlier: [2026-11-15 summary](summary-2026-11-15.md)).
-
-**Next:** [round 2 test cases (N1–N10)](../../specs/ios-networking-tests.md#10-round-2-additional-coverage),
-for more coverage: cellular-only, router-side loss on a fixed AP, retry timing,
-suspension timing, flapping, power modes, partial loss, long-lived channels, and a
-second device.
+- [2026-12-11 log investigation](2026-12-11/log-investigation.md): follow-up on
+  recovered N12 qlogs, new-connection failure timings, and AP authentication
+  records (#162).
+- [2026-12-11 N6, N11 and N12](2026-12-11/n6-n11-n12.md): first-GET fix
+  verification (P1 closed), router-side T7/T8, and iPhone 17 HTTP/3 qlogs.
+- [2026-12-11 N10 (iPhone 17)](2026-12-11/report.md) and
+  [T12 cellular handoff](2026-12-11/t12.md): second device/OS (iOS 26.6.1).
+- [2026-12-10 follow-up](2026-12-10/report.md): N1 cellular off/on, N2 60 s
+  router filter, N7 Low Power / Low Data Mode, and N8 partial loss/delay.
+- [2026-12-07 report](2026-12-07/report.md): N1 partial, N2 90/250 s router and
+  NLC comparison, N3, N4, N5, and N9.
 
 [Buffalo-fixed priority repeats](2026-11-24/buffalo-fixed/report.md): six M6
 observations and six streaming h2/h3 handoffs after forgetting NEC and selecting
