@@ -257,3 +257,62 @@ The client is still unchanged: use the code on `main`.
 - **Per trial:** include the AP identity (or the radio details for cellular).
 - **Deviations:** flag any deviation from the expected column, with the data that
   shows it.
+
+### 10.4 Optional follow-up diagnostics (N13–N14)
+
+These two **optional** cases follow up on the two remaining open questions from
+the [2026-12-11 log investigation](../benchmark/networking-failures/2026-12-11/log-investigation.md)
+([#162](https://github.com/google/net_http/pull/162)) and the round 2 close-out
+([#163](https://github.com/google/net_http/pull/163)). Neither blocks the round 2
+baseline or upcoming client changes; they can run either now (on unchanged
+`main`) or later as part of the regression phase, once the logging additions
+below are in place. They also validate the extra instrumentation needed for
+regression comparisons.
+
+- **Dropped from #151:** the three probe-free N12 reruns are no longer needed.
+  The Wi-Fi probe opens an independent TLS `NWConnection`, 4 of 6 N10 HTTP/3
+  failures preceded its estimated start, and in all 6 of 6 N10 HTTP/3
+  router-filter trials an in-place `NWPathMonitor` `satisfied` callback fired
+  2.009–2.014 s before `-1001`.
+- **Existing local N12 logs (no new run):** if still on hand, checking whether
+  N12 run 1 logged a `satisfied` callback ~2 s before `-1001` (around +12.9 s)
+  and run 2 did not before +34.4 s is still useful. Because the current demo app
+  only logs six `NWPath` fields, identifying *which* attribute changed needs
+  N13.
+- **Open item 3 (unsatisfied path in 6/64 router trials):** no new diagnostic
+  run is requested; capture per-trial BSSID/AP association logs where available
+  during future runs.
+
+#### Prerequisite demo-app logging
+
+Before running N13 or N14, extend the opt-in logging in
+[`TestAppSupport.swift`](../objc/demo/WebChanneliOSDemo/WebChanneliOSDemo/TestAppSupport.swift)
+(the WebChannel SDK itself remains unchanged):
+
+- **`NWPathMonitor` (`NetworkFailureControl`, `"path"` event):** currently logs
+  `status`, `wifi`, `cellular`, `wired`, `expensive`, and `constrained`. Also
+  record `unsatisfiedReason`, `supportsIPv4`, `supportsIPv6`, `supportsDNS`,
+  `availableInterfaces` (interface types/count), and `gateways` (address
+  families/count and per-trial equality labels; keep any raw addresses or
+  `debugDescription` in local logs only).
+- **Task metrics (`recordTaskMetrics`, `"task_metrics"` event):** currently logs
+  `tcpConnectMs` and `tlsMs` only when both start and end dates are non-`nil`.
+  Also emit the individual `domainLookupStartDate`, `domainLookupEndDate`,
+  `connectStartDate`, `connectEndDate`, `secureConnectionStartDate`, and
+  `secureConnectionEndDate` timestamps (whenever non-`nil`), so an attempt that
+  fails mid-DNS or mid-connect still shows which phase it reached.
+- **Transport errors (`fetcherDidFinish`, `"transport_error"` event):**
+  currently logs only `domain` and `code`. Also record `NSUnderlyingErrorKey`
+  (walking nested underlying errors if present, capturing domain and code),
+  `_kCFStreamErrorDomainKey`, and `_kCFStreamErrorCodeKey`.
+
+#### Cases
+
+| ID | Case | Method | Question to answer | Record |
+| --- | --- | --- | --- | --- |
+| N13 | **In-place `NWPath` update before HTTP/3 `-1001`** *(optional, follows N12 / #162)* | Fixed Buffalo 5 GHz AP, iPhone 17 / iOS 26.6.1, unchanged `main`, with the prerequisite `NWPath` and error logging above. Run 3 trials of T2 (50 s router-side filter) over HTTP/3 (`webchannel.googleapis.com`). Keep normal in-fault Wi-Fi probes. Qlog is optional. *(Optional comparison if convenient: 2–3 matching runs on iPhone SE / iOS 27.2.1; device and OS remain confounded unless matched.)* | Which `NWPath` attribute changes in the `satisfied → satisfied` update ~2 s before the running HTTP/3 GET fails with `-1001`, and what underlying `NSError`/CFStream error is reported? | Every `"path"` event with all added fields, offset from each `satisfied` update to the running GET's `-1001` (or `-7` watchdog), which field(s) changed, underlying error fields on `-1001` (and any failed retry), and per-attempt records as in §10.1 |
+| N14 | **New-connection failure phase in a blackhole — T8 on HTTP/2** *(optional, follows N11 / #162)* | Fixed Buffalo 5 GHz AP, router-side filter, unchanged `main`, with the prerequisite task-metric and error logging above. Run 5 trials of T8 (fresh handshake started after verified filter activation) on HTTP/2 (`webchannel.sandbox.google.com`). *(Optional: add 3 trials on HTTP/3-started `webchannel.googleapis.com` for direct contrast with the same logging.)* | What distinguishes new HTTP/2 connections that fail at ~8–12 s (`-1001`/`-1004`) from those that run to the 45 s watchdog — DNS lookup, TCP connect, or TLS? | Per-attempt handshake start/end and SDK error time; individual `domainLookup`, `connect`, and `secureConnection` start/end dates (noting which are `nil`); sanitized `remoteAddress` (per-trial label and address family); whether the preflight resolved DNS (`domainLookup` on preflight vs. blocked handshake); underlying error fields; `NWPathMonitor` trace |
+
+Follow §10.3 and [lessons learned](../benchmark/networking-failures/lessons-learned.md)
+for publication: relative times and sanitized per-trial labels only, keeping raw
+logs, addresses, and qlogs local.
