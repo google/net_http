@@ -172,7 +172,14 @@ final class TestAppSupport: NSObject, WCSupport, @unchecked Sendable {
         record["tlsMs"] = end.timeIntervalSince(start) * 1000
       }
       for (key, date) in [
-        ("fetchStart", transaction.fetchStartDate), ("requestStart", transaction.requestStartDate),
+        ("fetchStart", transaction.fetchStartDate),
+        ("domainLookupStart", transaction.domainLookupStartDate),
+        ("domainLookupEnd", transaction.domainLookupEndDate),
+        ("connectStart", transaction.connectStartDate),
+        ("connectEnd", transaction.connectEndDate),
+        ("secureConnectionStart", transaction.secureConnectionStartDate),
+        ("secureConnectionEnd", transaction.secureConnectionEndDate),
+        ("requestStart", transaction.requestStartDate),
         ("requestEnd", transaction.requestEndDate),
         ("responseStart", transaction.responseStartDate),
         ("responseEnd", transaction.responseEndDate),
@@ -308,12 +315,31 @@ private final class NetworkFailureTransportDecorator: NSObject, GTMFetcherDecora
     completionHandler handler: @escaping () -> Void
   ) {
     if let error = error as NSError? {
-      NetworkFailureLog.emit("transport_error", [
-        "url": fetcher.request?.url?.absoluteString ?? "",
-        "domain": error.domain, "code": error.code,
-      ])
+      var fields = Self.errorFields(error)
+      fields["url"] = fetcher.request?.url?.absoluteString ?? ""
+      var underlyingErrors: [[String: Any]] = []
+      var current = error
+      var visited: Set<ObjectIdentifier> = [ObjectIdentifier(error)]
+      while let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError,
+        visited.insert(ObjectIdentifier(underlying)).inserted
+      {
+        underlyingErrors.append(Self.errorFields(underlying))
+        current = underlying
+      }
+      if !underlyingErrors.isEmpty { fields["underlyingErrors"] = underlyingErrors }
+      NetworkFailureLog.emit("transport_error", fields)
     }
     handler()
+  }
+
+  private static func errorFields(_ error: NSError) -> [String: Any] {
+    var fields: [String: Any] = ["domain": error.domain, "code": error.code]
+    for key in ["_kCFStreamErrorDomainKey", "_kCFStreamErrorCodeKey"] {
+      if let value = error.userInfo[key] as? NSNumber {
+        fields[key] = value.intValue
+      }
+    }
+    return fields
   }
 }
 
@@ -405,11 +431,41 @@ final class NetworkFailureLog: @unchecked Sendable {
 final class NetworkFailureControl: @unchecked Sendable {
   weak var service: WebChannelService?
   private let monitor = NWPathMonitor()
+  // Accessed only on the path monitor queue. Labels are local to this run.
+  private var gatewayLabels: [NWEndpoint: Int] = [:]
   private var observers: [NSObjectProtocol] = []
   private var timer: Timer?
   private var healthTimer: Timer?
   private var interfaceProbe: InterfaceConnectivityProbe?
   private let http3Diagnostic = NetworkFailureHTTP3Diagnostic()
+
+  private func recordPath(_ path: NWPath) {
+    let gateways: [[String: Any]] = path.gateways.map { gateway in
+      let label = gatewayLabels[gateway, default: gatewayLabels.count + 1]
+      gatewayLabels[gateway] = label
+      let family: String
+      switch gateway {
+      case .hostPort(host: .ipv4, port: _): family = "ipv4"
+      case .hostPort(host: .ipv6, port: _): family = "ipv6"
+      default: family = "other"
+      }
+      return ["label": label, "family": family]
+    }
+    let interfaces = path.availableInterfaces.map { String(describing: $0.type) }
+    NetworkFailureLog.emit("path", [
+      "status": String(describing: path.status),
+      "wifi": path.usesInterfaceType(.wifi), "cellular": path.usesInterfaceType(.cellular),
+      "wired": path.usesInterfaceType(.wiredEthernet), "expensive": path.isExpensive,
+      "constrained": path.isConstrained,
+      "unsatisfiedReason": path.status == .unsatisfied
+        ? String(describing: path.unsatisfiedReason) : "",
+      "supportsIPv4": path.supportsIPv4, "supportsIPv6": path.supportsIPv6,
+      "supportsDNS": path.supportsDNS,
+      "availableInterfaces": interfaces, "availableInterfaceCount": interfaces.count,
+      "gateways": gateways, "gatewayCount": gateways.count,
+    ])
+  }
+
   init(service: WebChannelService) {
     self.service = service
     if ProcessInfo.processInfo.environment["NETTEST_INTERFACE_ONLY"] == "1"
@@ -421,15 +477,8 @@ final class NetworkFailureControl: @unchecked Sendable {
       NetworkFailureLog.emit(
         "heartbeat", ["applicationState": UIApplication.shared.applicationState.rawValue])
     }
-    monitor.pathUpdateHandler = { path in
-      NetworkFailureLog.emit(
-        "path",
-        [
-          "status": String(describing: path.status),
-          "wifi": path.usesInterfaceType(.wifi), "cellular": path.usesInterfaceType(.cellular),
-          "wired": path.usesInterfaceType(.wiredEthernet), "expensive": path.isExpensive,
-          "constrained": path.isConstrained,
-        ])
+    monitor.pathUpdateHandler = { [weak self] path in
+      self?.recordPath(path)
     }
     monitor.start(queue: DispatchQueue(label: "nettest.path"))
     for name in [
