@@ -4,6 +4,7 @@ const {harness, flush, chunk, json, transcript} = require('./harness.cjs');
 const {QueuedMap} = require('../lib/wire.js');
 const {WireV8} = require('../lib/wirev8.js');
 const {ChunkDecoder} = require('../lib/channelrequest.js');
+const {BrowserSupport} = require('../lib/index.js');
 
 async function opened(options) {
   const h = harness(); const c = h.channel(options);
@@ -53,7 +54,7 @@ for (const length of ['-1', '1.5', 'NaN', 'Infinity', '9007199254740992', '', '0
 }
 
 test('wire codec preserves reordered map IDs and marks unserializable maps', () => {
-  const codec = new WireV8();
+  const codec = new WireV8(new BrowserSupport());
   const queue = [new QueuedMap(300, {a: 'x'}), new QueuedMap(2, {b: 'y'})];
   const encoded = new URLSearchParams(codec.encodeMessageQueue(queue, 2));
   const offset = Number(encoded.get('ofs'));

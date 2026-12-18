@@ -58,12 +58,35 @@ reports raw data through Handler callbacks. The public wrapper in
 runtime-property adapters. The factory remains a function and returns the same
 public WebChannel API.
 
-Standalone support modules live under `src/support/`: `events.ts` provides
-the Closure-style event/disposal API, `requeststats.ts` provides telemetry,
-and `netutils.ts` provides network diagnostics. Protocol modules and the public
-wrapper remain directly under `src/`. This layout groups existing helpers;
-HTTP, URI, JSON and timer use inside the protocol modules is not yet abstracted
-through a Java-style Support contract.
+This is the **JS-based TS** implementation, rewritten from `imported_src`.
+The separate **Java-based TS** experiment lives in `../ts-xplat/`.
+
+`src/support.ts` defines the injectable `Support` boundary for HTTP, URI, JSON,
+encoding, clocks, randomness, scheduling, multiplex detection, termination,
+network diagnostics and telemetry. Protocol modules use that contract;
+`src/support/browsersupport.ts` supplies the existing native XHR/Fetch and
+browser behavior. Framing, watchdogs and retry decisions stay in the protocol.
+Events/disposal, telemetry dispatch and network probes also live under
+`src/support/`. There are no added runtime npm dependencies.
+
+Existing `createWebChannelTransport()` and `new WebChannel(url, options)` calls
+use BrowserSupport automatically. Applications may supply a factory returning
+a Support context per channel:
+
+```ts
+import {createWebChannelTransport, type Support, type WebChannelOptions} from 'webchannel-js';
+
+export function applicationTransport(makeSupport: (options: WebChannelOptions) => Support) {
+  return createWebChannelTransport(makeSupport);
+}
+```
+
+Direct construction also accepts `new WebChannel(url, options, support)`.
+The contract's `Uri`, `HttpRequest`, `HttpObserver` and `ScheduledTask` types,
+plus `BrowserSupport`, are exported at the package root. An adapter must deliver
+incremental decoded UTF-16 text, lowercase response headers and asynchronous,
+cancellable scheduling. `test/support-boundary.test.cjs` demonstrates an
+independent backend and exercises it with host API access disabled.
 
 The separate Closure build writes `dist/`. The original Closure bundle is
 preserved unchanged in `test/fixtures/webchannel_blob_original.js` as a

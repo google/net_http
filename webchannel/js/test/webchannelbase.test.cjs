@@ -1,12 +1,13 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {WebChannelBase} = require('../lib/webchannelbase.js');
+const {BrowserSupport} = require('../lib/index.js');
 const {FakeXhr, flush, chunk} = require('./harness.cjs');
 
 function fixture(handler) {
   const requests = [];
   const xmlHttpFactory = {createInstance() { const request = new FakeXhr(); requests.push(request); return request; }};
-  const core = new WebChannelBase('https://example.test/channel', {xmlHttpFactory}, handler);
+  const core = new WebChannelBase('https://example.test/channel', {xmlHttpFactory}, handler, new BrowserSupport());
   return {core, requests};
 }
 

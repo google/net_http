@@ -8,6 +8,9 @@ export {EventTarget, ChannelEvent} from './support/events.js';
 export type {Headers, MessageData, MessageMap, XmlHttpFactory, WebChannelOptions,
   RuntimeProperties, WebChannelError} from './types.js';
 
+export type {Support, Uri, HttpRequest, HttpObserver, ScheduledTask} from './support.js';
+export {BrowserSupport} from './support/browsersupport.js';
+
 // Retained numeric values for consumers of the historical bundle's exports.
 export const ErrorCode = {
   NO_ERROR: 0, ACCESS_DENIED: 1, FILE_NOT_FOUND: 2, FF_SILENT_ERROR: 3, CUSTOM_ERROR: 4,
