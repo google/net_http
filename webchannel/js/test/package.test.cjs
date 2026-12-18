@@ -55,7 +55,25 @@ test('packed ESM supports import, synchronous require and consumer types', () =>
     }
 
     const usage = `
-      import {createWebChannelTransport, WebChannel, getStatEventTarget, Event} from 'webchannel-js';
+      import {createWebChannelTransport, WebChannel, getStatEventTarget, Event,
+        BrowserSupport, type Support, type Uri, type HttpObserver, type HttpRequest,
+        type ScheduledTask} from 'webchannel-js';
+      export function injectedBackend(support: Support) {
+        const transport = createWebChannelTransport(options => {
+          const fetch: boolean | undefined = options.useFetchStreams; void fetch;
+          return support;
+        });
+        const channel = new WebChannel('/channel', {}, support);
+        const uri: Uri = support.newUri('/channel');
+        const observer: HttpObserver = {
+          onResponse() {}, onData() {}, onComplete() {}, onError() {},
+        };
+        const request: HttpRequest = support.newHttpRequest({}, observer);
+        const task: ScheduledTask = support.schedule(() => {}, 1);
+        task.cancel(); request.abort(); void uri; channel.dispose();
+        const browser: Support = new BrowserSupport(); void browser;
+        return transport;
+      }
       export function example() {
         using channel = createWebChannelTransport().createWebChannel('https://example.test/channel');
         const disposable: Disposable = channel;

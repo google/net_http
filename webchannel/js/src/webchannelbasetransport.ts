@@ -7,6 +7,8 @@ import {ChannelEvent, EventTarget} from './support/events.js';
 import type {Headers, MessageData, MessageMap, RuntimeProperties, WebChannelOptions} from './types.js';
 import {RAW_DATA_KEY} from './wire.js';
 import {WebChannelBase} from './webchannelbase.js';
+import type {Support} from './support.js';
+import {BrowserSupport} from './support/browsersupport.js';
 import {WebChannelConstants} from './webchannelconstants.js';
 export {ChannelError} from './webchannelbase.js';
 
@@ -63,14 +65,15 @@ export class WebChannel extends EventTarget<WebChannelEvent> {
   private readonly channel: WebChannelBase;
   private readonly sendRawJson: boolean;
 
-  constructor(url: string, options: WebChannelOptions = {}) {
+  constructor(url: string, options: WebChannelOptions = {},
+              private readonly support: Support = new BrowserSupport()) {
     super();
     this.channel = new WebChannelBase(url, options, {
       channelOpened: () => this.emit(new OpenEvent()),
       channelHandleArray: (_channel, data) => this.emit(new MessageEvent(data)),
       channelError: (_channel, error) => this.emit(new ErrorEvent(error)),
       channelClosed: () => this.emit(new CloseEvent()),
-    });
+    }, support);
     this.sendRawJson = !!options.sendRawJson;
   }
   open(): void {
@@ -85,7 +88,7 @@ export class WebChannel extends EventTarget<WebChannelEvent> {
       throw new TypeError('Only object or string messages are supported');
     }
     const map = typeof message === 'string' ? {[RAW_DATA_KEY]: message}
-      : this.sendRawJson ? {[RAW_DATA_KEY]: JSON.stringify(message)} : message as MessageMap;
+      : this.sendRawJson ? {[RAW_DATA_KEY]: this.support.stringifyJson(message)} : message as MessageMap;
     this.channel.sendMap(map, typeof message === 'string' ? message : undefined);
   }
   override dispose(): void {
@@ -110,7 +113,7 @@ export class WebChannel extends EventTarget<WebChannelEvent> {
   }
   private toMessage(map: MessageMap): MessageData {
     const value = map instanceof Map ? map.get(RAW_DATA_KEY) : map[RAW_DATA_KEY];
-    if (typeof value === 'string') return this.sendRawJson ? JSON.parse(value) as MessageData : value;
+    if (typeof value === 'string') return this.sendRawJson ? this.support.parseJson(value) as MessageData : value;
     return map;
   }
   private emit(event: WebChannelEvent): void {
@@ -122,6 +125,9 @@ export class WebChannel extends EventTarget<WebChannelEvent> {
 export interface WebChannelTransport {
   createWebChannel(url: string, options?: WebChannelOptions): WebChannel;
 }
-export function createWebChannelTransport(): WebChannelTransport {
-  return {createWebChannel: (url, options) => new WebChannel(url, options)};
+/** A factory supplies a fresh execution context for each channel. */
+export function createWebChannelTransport(
+  supportFactory: (options: WebChannelOptions) => Support = () => new BrowserSupport(),
+): WebChannelTransport {
+  return {createWebChannel: (url, options = {}) => new WebChannel(url, options, supportFactory(options))};
 }

@@ -6,27 +6,16 @@
 import type {Headers, MessageMap, WebChannelOptions} from './types.js';
 import {CHANNEL_VERSION, QueuedMap} from './wire.js';
 import {WireV8} from './wirev8.js';
-import {ChannelRequest, RequestError, sendTerminate, type RequestObserver} from './channelrequest.js';
+import {ChannelRequest, RequestError, type RequestObserver} from './channelrequest.js';
 import {ForwardChannelRequestPool} from './forwardchannelrequestpool.js';
-import {notifyStatEvent, notifyTimingEvent, Stat} from './support/requeststats.js';
-import {testNetwork} from './support/netutils.js';
+import {Stat} from './support/requeststats.js';
+import type {Support, Uri, ScheduledTask} from './support.js';
 import {WebChannelConstants} from './webchannelconstants.js';
 
 export const ChannelError = {
   OK: 0, REQUEST_FAILED: 2, LOGGED_OUT: 4, NO_DATA: 5, UNKNOWN_SESSION_ID: 6,
   STOP: 7, NETWORK: 8, BAD_DATA: 10, BAD_RESPONSE: 11,
 } as const;
-type Task = {cancelled: boolean; timer?: ReturnType<typeof setTimeout>};
-function cancelTask(task: Task | undefined): void {
-  if (task) { task.cancelled = true; clearTimeout(task.timer); }
-}
-function schedule(callback: () => void, delay?: number): Task {
-  const task: Task = {cancelled: false};
-  const run = (): void => { if (!task.cancelled) callback(); };
-  if (delay === undefined) queueMicrotask(run);
-  else task.timer = setTimeout(run, delay);
-  return task;
-}
 function validatePositiveInteger(value: number | undefined, name: string): void {
   if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) {
     throw new RangeError(name + ' must be a positive integer');
@@ -48,7 +37,7 @@ export interface WebChannelBaseHandler {
 export class WebChannelBase implements RequestObserver {
   private state: 'init' | 'opening' | 'open' | 'closed' = 'init';
   private opened = false;
-  private readonly codec = new WireV8();
+  private readonly codec: WireV8;
   private readonly pool: ForwardChannelRequestPool;
   private readonly maxBatch: number;
   private readonly options: WebChannelOptions;
@@ -61,7 +50,7 @@ export class WebChannelBase implements RequestObserver {
   private readonly encodeInitHeaders: boolean;
   private streaming: boolean;
   private nextMapId = 0;
-  private nextRid = Math.floor(Math.random() * 100_000);
+  private nextRid: number;
   private queue: QueuedMap[] = [];
   private closedMessages: QueuedMap[] = [];
   private sid = '';
@@ -71,10 +60,10 @@ export class WebChannelBase implements RequestObserver {
   private lastArrayId = -1;
   private lastStatus = -1;
   private lastHeaders?: Record<string, string>;
-  private forwardTask?: Task;
-  private backTask?: Task;
-  private deadBackTask?: Task;
-  private bufferingTask?: Task;
+  private forwardTask?: ScheduledTask;
+  private backTask?: ScheduledTask;
+  private deadBackTask?: ScheduledTask;
+  private bufferingTask?: ScheduledTask;
   private back?: ChannelRequest;
   private forwardRetries = 0;
   private backRetries = 0;
@@ -85,7 +74,9 @@ export class WebChannelBase implements RequestObserver {
   private flushCallback?: () => void;
 
   constructor(private readonly url: string, options: WebChannelOptions,
-              private readonly handler: WebChannelBaseHandler) {
+              private readonly handler: WebChannelBaseHandler, private readonly support: Support) {
+    this.nextRid = Math.floor(support.random() * 100_000);
+    this.codec = new WireV8(support);
     validatePositiveInteger(options.concurrentRequestLimit, 'concurrentRequestLimit');
     validatePositiveInteger(options.maxMessagesPerRequest, 'maxMessagesPerRequest');
     this.options = {...options, internalChannelParams: {...options.internalChannelParams}};
@@ -97,14 +88,14 @@ export class WebChannelBase implements RequestObserver {
     this.streaming = !options.forceLongPolling;
     this.detectBuffering = !!options.detectBufferingProxy && this.streaming && !options.fastHandshake;
     this.encodeInitHeaders = !!options.encodeInitMessageHeaders && !options.fastHandshake;
-    this.pool = new ForwardChannelRequestPool(options.concurrentRequestLimit ?? 10);
+    this.pool = new ForwardChannelRequestPool(options.concurrentRequestLimit ?? 10, support);
     this.maxBatch = Math.min(options.maxMessagesPerRequest ?? 1000, 1000);
   }
 
   open(): void {
     if (this.opened || this.state === 'closed') throw new Error('WebChannel can only be opened once');
     this.opened = true;
-    notifyStatEvent(Stat.CONNECT_ATTEMPT);
+    this.support.notifyStatEvent(Stat.CONNECT_ATTEMPT);
     // Resolve synchronously so invalid URLs do not fail later in a microtask.
     this.makeUrl();
     this.ensureForward();
@@ -113,12 +104,12 @@ export class WebChannelBase implements RequestObserver {
     if (this.state === 'closed') return;
     const terminate = this.state === 'open' ? this.makeUrl() : undefined;
     if (terminate) {
-      terminate.searchParams.set('SID', this.sid);
-      terminate.searchParams.set('RID', String(this.nextRid++));
-      terminate.searchParams.set('TYPE', 'terminate');
+      terminate.setParameter('SID', this.sid);
+      terminate.setParameter('RID', String(this.nextRid++));
+      terminate.setParameter('TYPE', 'terminate');
     }
     this.shutdown();
-    if (terminate) sendTerminate(terminate, this.options);
+    if (terminate) this.support.sendTerminate(terminate, this.options);
     this.notify(handler => handler.channelClosed(this));
   }
   sendMap(map: MessageMap, rawString?: string): void {
@@ -145,17 +136,16 @@ export class WebChannelBase implements RequestObserver {
     // Application-facing adapters must not interrupt HTTP processing or cleanup.
     try { callback(this.handler); } catch { /* the protocol must still make progress */ }
   }
-  private makeUrl(back = false): URL {
-    const uri = new URL(this.url, globalThis.location?.href);
-    uri.hash = '';
+  private makeUrl(back = false): Uri {
+    const uri = this.support.newUri(this.url);
     if (back && this.hostPrefix && this.options.supportsCrossDomainXhr) {
-      uri.hostname = this.hostPrefix + '.' + uri.hostname;
+      uri.setHostPrefix(this.hostPrefix);
     }
-    uri.searchParams.set('VER', String(this.version));
+    uri.setParameter('VER', String(this.version));
     for (const [key, value] of Object.entries(this.params)) {
-      if (key !== this.sessionParam) uri.searchParams.set(key, String(value));
+      if (key !== this.sessionParam) uri.setParameter(key, String(value));
     }
-    if (this.sessionParam && this.httpSessionId) uri.searchParams.set(this.sessionParam, this.httpSessionId);
+    if (this.sessionParam && this.httpSessionId) uri.setParameter(this.sessionParam, this.httpSessionId);
     return uri;
   }
   private requestHeaders(initial: boolean): Headers {
@@ -171,7 +161,7 @@ export class WebChannelBase implements RequestObserver {
   private ensureForward(): void {
     if (this.state === 'closed' || this.pool.isFull() || this.forwardTask) return;
     this.forwardRetries = 0;
-    this.forwardTask = schedule(() => {
+    this.forwardTask = this.support.schedule(() => {
       this.forwardTask = undefined;
       this.startForward();
     });
@@ -194,14 +184,14 @@ export class WebChannelBase implements RequestObserver {
     if (initial) this.state = 'opening';
     const id = retry?.id ?? this.nextRid++;
     const uri = this.makeUrl();
-    uri.searchParams.set('RID', String(id));
+    uri.setParameter('RID', String(id));
     if (initial) {
-      uri.searchParams.set('CVER', '22');
-      if (this.sessionParam) uri.searchParams.set(WebChannelConstants.X_HTTP_SESSION_ID, this.sessionParam);
-      if (this.options.blockingHandshake) uri.searchParams.set('TYPE', 'init');
+      uri.setParameter('CVER', '22');
+      if (this.sessionParam) uri.setParameter(WebChannelConstants.X_HTTP_SESSION_ID, this.sessionParam);
+      if (this.options.blockingHandshake) uri.setParameter('TYPE', 'init');
     } else {
-      uri.searchParams.set('SID', this.sid);
-      uri.searchParams.set('AID', String(this.lastArrayId));
+      uri.setParameter('SID', this.sid);
+      uri.setParameter('AID', String(this.lastArrayId));
     }
     const count = Math.min(this.queue.length,
       initial && this.options.fastHandshake ? this.fastHandshakeCount() : this.maxBatch);
@@ -209,21 +199,21 @@ export class WebChannelBase implements RequestObserver {
     const messages = this.queue.splice(0, count);
     let headers = this.requestHeaders(initial);
     if (initial && this.encodeInitHeaders) {
-      body = 'headers=' + encodeURIComponent(headerText(headers)) + '&' + body;
+      body = 'headers=' + this.support.encodeUriComponent(headerText(headers)) + '&' + body;
       headers = {};
     } else if (this.overwriteParam) {
-      if (Object.keys(headers).length) uri.searchParams.set(this.overwriteParam, headerText(headers));
+      if (Object.keys(headers).length) uri.setParameter(this.overwriteParam, headerText(headers));
       headers = {};
     }
     if (initial && this.options.fastHandshake) {
-      uri.searchParams.set('$req', body);
-      uri.searchParams.set('SID', 'null');
+      uri.setParameter('$req', body);
+      uri.setParameter('SID', 'null');
       body = null;
     }
     const timeout = initial ? 45_000
-      : Math.round((this.options.internalChannelParams?.forwardChannelRequestTimeoutMs ?? 20_000) * (0.5 + 0.5 * Math.random()));
+      : Math.round((this.options.internalChannelParams?.forwardChannelRequestTimeoutMs ?? 20_000) * (0.5 + 0.5 * this.support.random()));
     const request = new ChannelRequest(id, retry ? this.forwardRetries + 1 : 1,
-      body, messages, this, this.options, timeout);
+      body, messages, this, this.options, this.support, timeout);
     this.pool.requests.add(request);
     request.start(uri, headers);
   }
@@ -231,32 +221,32 @@ export class WebChannelBase implements RequestObserver {
     if (this.state !== 'open' || this.back || this.backTask) return;
     this.backAttempt = 1;
     this.backRetries = 0;
-    this.backTask = schedule(() => { this.backTask = undefined; this.startBack(); });
+    this.backTask = this.support.schedule(() => { this.backTask = undefined; this.startBack(); });
   }
   private startBack(): void {
     if (this.state !== 'open' || this.back) return;
     const uri = this.makeUrl(true);
-    uri.searchParams.set('RID', 'rpc');
-    uri.searchParams.set('SID', this.sid);
-    uri.searchParams.set('AID', String(this.lastArrayId));
-    uri.searchParams.set('CI', this.streaming ? '0' : '1');
-    uri.searchParams.set('TYPE', 'xmlhttp');
+    uri.setParameter('RID', 'rpc');
+    uri.setParameter('SID', this.sid);
+    uri.setParameter('AID', String(this.lastArrayId));
+    uri.setParameter('CI', this.streaming ? '0' : '1');
+    uri.setParameter('TYPE', 'xmlhttp');
     if (!this.streaming && (this.options.longPollingTimeout ?? 0) > 0) {
-      uri.searchParams.set('TO', String(this.options.longPollingTimeout));
+      uri.setParameter('TO', String(this.options.longPollingTimeout));
     }
     let headers = this.requestHeaders(false);
     if (this.overwriteParam) {
-      if (Object.keys(headers).length) uri.searchParams.set(this.overwriteParam, headerText(headers));
+      if (Object.keys(headers).length) uri.setParameter(this.overwriteParam, headerText(headers));
       headers = {};
     }
-    const request = new ChannelRequest('rpc', this.backAttempt, null, [], this, this.options, this.backTimeout);
+    const request = new ChannelRequest('rpc', this.backAttempt, null, [], this, this.options, this.support, this.backTimeout);
     this.back = request;
     if (this.detectBuffering && !this.bufferingDone && this.handshakeRtt > 0) {
-      this.bufferingTask = schedule(() => {
+      this.bufferingTask = this.support.schedule(() => {
         this.bufferingTask = undefined;
         this.streaming = false;
         this.bufferingDone = true;
-        notifyStatEvent(Stat.PROXY);
+        this.support.notifyStatEvent(Stat.PROXY);
         this.cancelBack();
         this.startBack();
       }, 4 * this.handshakeRtt);
@@ -275,10 +265,10 @@ export class WebChannelBase implements RequestObserver {
   }
   onFirstByte(request: ChannelRequest): void {
     if (request === this.back && this.detectBuffering && !this.bufferingDone) {
-      cancelTask(this.bufferingTask);
+      this.bufferingTask?.cancel();
       this.bufferingTask = undefined;
       this.bufferingDone = true;
-      notifyStatEvent(Stat.NOPROXY);
+      this.support.notifyStatEvent(Stat.NOPROXY);
     }
   }
   onChunk(request: ChannelRequest, text: string): void {
@@ -300,7 +290,7 @@ export class WebChannelBase implements RequestObserver {
       }
       return;
     }
-    cancelTask(this.deadBackTask);
+    this.deadBackTask?.cancel();
     this.deadBackTask = undefined;
     for (const entry of response) {
       if (this.isClosed()) break;
@@ -337,7 +327,7 @@ export class WebChannelBase implements RequestObserver {
     const protocol = request.getHeader(WebChannelConstants.X_CLIENT_WIRE_PROTOCOL);
     if (protocol) this.pool.applyClientProtocol(protocol);
     if (this.sessionParam) this.httpSessionId = request.getHeader(WebChannelConstants.X_HTTP_SESSION_ID);
-    this.handshakeRtt = Date.now() - request.startTime;
+    this.handshakeRtt = this.support.now() - request.startTime;
     this.state = 'open';
     this.notify(handler => handler.channelOpened(this));
     if (this.state !== 'open') return; // close()/dispose() from the OPEN listener
@@ -356,13 +346,13 @@ export class WebChannelBase implements RequestObserver {
       if (this.back && this.back.startTime + 3000 >= forward.startTime) return;
       this.cancelBack();
       this.retryBack();
-      notifyStatEvent(Stat.BACKCHANNEL_MISSING);
+      this.support.notifyStatEvent(Stat.BACKCHANNEL_MISSING);
     } else if (values[1] > this.lastArrayId && values[2] < 37_500 && this.streaming && this.backRetries === 0) {
-      if (!this.deadBackTask) this.deadBackTask = schedule(() => {
+      if (!this.deadBackTask) this.deadBackTask = this.support.schedule(() => {
         this.deadBackTask = undefined;
         this.cancelBack();
         this.retryBack();
-        notifyStatEvent(Stat.BACKCHANNEL_DEAD);
+        this.support.notifyStatEvent(Stat.BACKCHANNEL_DEAD);
       }, 6000);
     }
   }
@@ -370,8 +360,8 @@ export class WebChannelBase implements RequestObserver {
     const isBack = this.back === request;
     if (isBack) {
       this.back = undefined;
-      cancelTask(this.deadBackTask);
-      cancelTask(this.bufferingTask);
+      this.deadBackTask?.cancel();
+      this.bufferingTask?.cancel();
       this.deadBackTask = this.bufferingTask = undefined;
     } else if (!this.pool.requests.delete(request)) return;
     if (this.state === 'closed') return;
@@ -383,7 +373,7 @@ export class WebChannelBase implements RequestObserver {
           this.fail(ChannelError.BAD_RESPONSE);
           return;
         }
-        notifyTimingEvent(request.body?.length ?? 0, Date.now() - request.startTime, this.forwardRetries);
+        this.support.notifyTimingEvent(request.body?.length ?? 0, this.support.now() - request.startTime, this.forwardRetries);
         this.ensureForward();
       }
       return;
@@ -403,7 +393,7 @@ export class WebChannelBase implements RequestObserver {
   }
   private retryDelay(retries: number): number {
     const params = this.options.internalChannelParams;
-    return ((params?.baseRetryDelayMs ?? 5000) + Math.floor(Math.random() * (params?.retryDelaySeedMs ?? 10_000))) * retries;
+    return ((params?.baseRetryDelayMs ?? 5000) + Math.floor(this.support.random() * (params?.retryDelaySeedMs ?? 10_000))) * retries;
   }
   private retryForward(request: ChannelRequest): boolean {
     if (this.state !== 'open') return false;
@@ -412,7 +402,7 @@ export class WebChannelBase implements RequestObserver {
       : this.options.internalChannelParams?.forwardChannelMaxRetries ?? 2;
     if (this.forwardRetries >= max) return false;
     const delay = this.retryDelay(this.forwardRetries++);
-    this.forwardTask = schedule(() => {
+    this.forwardTask = this.support.schedule(() => {
       this.forwardTask = undefined;
       this.startForward(request);
     }, delay);
@@ -422,12 +412,12 @@ export class WebChannelBase implements RequestObserver {
     if (this.state !== 'open' || this.back || this.backTask || this.backRetries >= 3) return false;
     this.backAttempt++;
     const delay = this.retryDelay(this.backRetries++);
-    this.backTask = schedule(() => { this.backTask = undefined; this.startBack(); }, delay);
+    this.backTask = this.support.schedule(() => { this.backTask = undefined; this.startBack(); }, delay);
     return true;
   }
   private cancelBack(): void {
-    cancelTask(this.bufferingTask);
-    cancelTask(this.deadBackTask);
+    this.bufferingTask?.cancel();
+    this.deadBackTask?.cancel();
     this.bufferingTask = this.deadBackTask = undefined;
     this.back?.cancel();
     this.back = undefined;
@@ -437,14 +427,14 @@ export class WebChannelBase implements RequestObserver {
     this.shutdown();
     this.notify(handler => handler.channelError(this, error));
     this.notify(handler => handler.channelClosed(this));
-    if (error === ChannelError.REQUEST_FAILED) testNetwork(this.options.networkTestUrl);
-    else notifyStatEvent(Stat.ERROR_OTHER);
+    if (error === ChannelError.REQUEST_FAILED) this.support.testNetwork(this.options.networkTestUrl);
+    else this.support.notifyStatEvent(Stat.ERROR_OTHER);
   }
   private shutdown(): void {
     this.closedMessages = this.getNonAckedMaps();
     this.state = 'closed';
-    cancelTask(this.forwardTask);
-    cancelTask(this.backTask);
+    this.forwardTask?.cancel();
+    this.backTask?.cancel();
     this.forwardTask = this.backTask = undefined;
     this.cancelBack();
     for (const request of this.pool.requests) request.cancel();

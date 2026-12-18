@@ -21,11 +21,13 @@ Closure artifact is an input to the TypeScript build.
 | `src/webchannelbase.ts` | Protocol state, handshake, forward/backchannel coordination, retries and shutdown; raw Handler callbacks |
 | `src/webchannelbasetransport.ts` | Public WebChannel wrapper: message conversion, events, disposal, runtime properties and factory function |
 | `src/webchannelconstants.ts` | Protocol header constants shared by the core and public API |
-| `src/channelrequest.ts` | One HTTP operation, watchdog, incremental length-prefixed framing and XHR/Fetch receive, best-effort termination |
+| `src/channelrequest.ts` | Request lifecycle, watchdog and incremental length-prefixed framing over an injected HTTP adapter |
+| `src/support.ts` | Support contract: HTTP/URI/JSON, encoding, scheduling, clock/random, environment, termination, diagnostics and telemetry |
 | `src/wire.ts` | Shared wire constants and queued-message data structure, corresponding to `imported_src/wire.js` |
 | `src/wirev8.ts` | v8 message-map codec and queue offsets, corresponding to `imported_src/wirev8.js` |
 | `src/forwardchannelrequestpool.ts` | Forward request pool: one slot initially, configurable multiplexed limit |
 | `src/support/events.ts` | Typed `listen` / `listenOnce`, listener removal and disposal |
+| `src/support/browsersupport.ts` | Default Support adapter: native XHR/Fetch, URI/JSON, timers, environment and termination |
 | `src/support/requeststats.ts` | Shared statistics target, reachability and timing events |
 | `src/support/netutils.ts` | Network diagnostic probe after a request failure |
 | `lib/` | Ignored tsdown output: ESM modules, generated declarations, source/declaration maps |
@@ -44,13 +46,40 @@ Closure artifact is an input to the TypeScript build.
 | `legacy/check.cjs` | Checks the rebuilt Closure bundle against the original API and shared protocol suites |
 | `legacy-build/` | Ignored leftovers from earlier compiler experiments |
 
-`src/support/` groups the standalone compatibility and diagnostic helpers:
-event/disposal dispatch, telemetry and network probes. These are support
-services rather than wire/session state. `channelrequest.ts` stays with the
-protocol modules because it also owns framing, watchdogs and request completion.
-This is a directory reorganization of existing modules; unlike the separate
-Java-based experiment, it does not yet isolate every HTTP/URI/JSON/timer
-dependency behind an injectable Support interface.
+This is the **JS-based TS** implementation; `../ts-xplat/` is the separate
+**Java-based TS** experiment. Both isolate host services through a Support
+boundary, but their contracts follow their respective implementations and are
+not interchangeable interfaces.
+
+`src/support.ts` contains the JS-based protocol's host-service contract without
+browser implementations. `WebChannelBase`, `ChannelRequest`, `WireV8` and the
+request pool receive this contract; they do not import the browser adapter.
+`BrowserSupport` uses native services and delegates telemetry and network probes
+to the existing local helpers. Native collections and language primitives
+remain ordinary local implementation tools. The historical public Options
+still exposes the DOM-typed custom XHR factory for source compatibility.
+
+`channelrequest.ts` retains frame parsing, watchdog policy and completion/error
+decisions. The HTTP adapter only reports status/headers, incremental decoded
+UTF-16 text, completion and transport errors. It owns XHR, Fetch, UTF-8 decoding,
+abort controllers and reader cleanup. URI mutation/clone semantics and JSON
+conversion/URI value encoding are supplied through Support as well.
+
+The public factory accepts an optional `(options) => Support` factory, invoked
+once per channel. The public constructor accepts an optional third Support
+argument. Existing calls select BrowserSupport. A custom backend supplies all
+host services, including diagnostic/termination and telemetry policy, without
+changing WebChannelOptions or exposing browser handles to the protocol. Use a
+fresh context per channel when the backend owns per-channel state. No runtime
+npm dependencies are added.
+
+`Support.schedule` must queue asynchronously, with microtask ordering when delay
+is omitted, and return an idempotent cancellation handle. `newHttpRequest` must
+return a handle before delivering callbacks; `send` may deliver synchronously.
+`abort` detaches callbacks and releases resources, including after completion.
+Headers have lowercase names; non-200 bodies arrive through `onComplete`, not
+`onData`. URI clones must be independent, and parameter assignment replaces an
+existing value. The core still guards callbacks after close.
 
 Building with the pinned tsdown requires Node.js `^22.18.0 || ^24.11.0 ||
 >=26.0.0` and npm 11.17+. This is a development-tool requirement; the generated package
@@ -366,7 +395,7 @@ stateDiagram-v2
 | `channel.js` | Typed `RequestObserver`, options and runtime interfaces; the internal Closure extension interface is not public |
 | `webchannelbase.js` | State machine, scheduling and Handler boundary in `webchannelbase.ts` |
 | `webchannelbasetransport.js` | Public wrapper, message/error events and runtime properties in `webchannelbasetransport.ts` |
-| `channelrequest.js` | Native request, framing integration, watchdog and termination in `channelrequest.ts` |
+| `channelrequest.js` | Request lifecycle, framing and watchdog in `channelrequest.ts`; native HTTP/termination in `support/browsersupport.ts` |
 | `wire.js` | Shared constants and queued messages in `wire.ts` |
 | `wirev8.js` | Typed message-map codec in `wirev8.ts` |
 | `forwardchannelrequestpool.js` | Native Set-based pool in `forwardchannelrequestpool.ts` |
@@ -398,10 +427,11 @@ It converts object/string messages to maps, converts raw received data into
 public events (including metadata/headers), delegates protocol operations, and
 adapts runtime properties. Disposal removes listeners before closing the core,
 so it still suppresses CLOSE delivery and cancels all protocol resources. The
-transport factory remains a function; no additional factory class or backend
-hierarchy is introduced. `webchannelconstants.ts` shares header names without
-making the core depend on the public wrapper. Package-root exports and the
-constructor/open/send/close/dispose/runtime APIs remain the same.
+transport factory remains a function and accepts an optional per-channel
+Support factory. `webchannelconstants.ts` shares header names without making the
+core depend on the public wrapper. Existing constructor/open/send/close/dispose/
+runtime calls remain valid; the package root additionally exports BrowserSupport
+and the Support contract types.
 
 `webchanneldebug.js` was omitted rather than renamed or absorbed by telemetry.
 Request/response/state/exception logging and payload redaction have no
@@ -558,6 +588,12 @@ provenance have not been established by these tests.
 - `test/protocol.test.cjs` tests malformed frames/responses, every split position
   of Unicode chunks, retry exhaustion, deadlines, cancellation, reentrant
   shutdown, unacknowledged messages, pool limits and mutable options.
+- `test/support-boundary.test.cjs` runs encoding, routing, framing, telemetry,
+  watchdog retries, diagnostics, cancellation and the public facade through an
+  independent injected backend while host URL/HTTP/JSON/clock/scheduler APIs
+  are disabled. It also checks synchronous HTTP completion and per-channel
+  factory contexts. These tests establish the dependency boundary; they do not
+  establish portability of an arbitrary application adapter.
 - `test/disposal.test.cjs` verifies native/preinstalled and absent disposal
   symbols, shared identity, inherited cleanup, open-request cancellation and
   repeat disposal against the legacy bundle. It compiles `test/fixtures/using.ts`
