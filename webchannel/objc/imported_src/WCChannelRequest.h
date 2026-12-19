@@ -45,6 +45,7 @@ typedef NS_ENUM(NSInteger, WCChannelRequestError) {
 @property(nonatomic) BOOL decodeInitialResponse;
 @property(nonatomic, readonly, getter=isInitialResponseDecoded) BOOL initialResponseDecoded;
 @property(nonatomic) BOOL isBinaryMessage;
+@property(nonatomic, getter=isEarlyPost) BOOL earlyPost;
 
 /**
  * @param sessionID The ID of current webChannel session.

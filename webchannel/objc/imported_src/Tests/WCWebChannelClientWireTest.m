@@ -1,6 +1,7 @@
 #import "WCDefaultJSONDecoder.h"
 #import "WCDefaultURLEncoder.h"
 #import "WCHTTPRequest.h"
+#import "WCChannelRequest.h"
 #import "WCInternalChannelParams.h"
 #import "WCOptions.h"
 #import "WCSupport.h"
@@ -117,6 +118,7 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
 - (void)deliverWithStatus:(int)status
                      data:(NSData *)data
                   headers:(NSDictionary<NSString *, NSString *> *)headers;
+- (void)failWithErrorCode:(WCRequestErrorCode)errorCode;
 @end
 
 @implementation WCRecordingHTTPRequest {
@@ -193,6 +195,12 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   _responseHeaders = [headers copy];
   _requestReadyState = WCRequestReadyStateInteractive;
   [_requestReadyStateChangeHandler stateChangedForRequest:self responseData:data];
+}
+
+- (void)failWithErrorCode:(WCRequestErrorCode)errorCode {
+  _requestErrorCode = errorCode;
+  _requestReadyState = WCRequestReadyStateComplete;
+  [_requestReadyStateChangeHandler stateChangedForRequest:self responseData:[NSData data]];
 }
 
 - (void)recordMethod:(NSString *)method
@@ -1104,6 +1112,365 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
 }
 
+- (void)testClientNetworkingDefaultsToMobile {
+  XCTAssertEqual(_options.clientNetworking, WCClientNetworkingMobile);
+  [self openChannel];
+
+  XCTAssertEqual(_channel.clientNetworking, WCClientNetworkingMobile);
+}
+
+- (void)testClientNetworkingDefaultsToMobileWhenOptionsNil {
+  _options = nil;
+  [self openChannel];
+
+  XCTAssertEqual(_channel.clientNetworking, WCClientNetworkingMobile);
+}
+
+- (void)testClientNetworkingLegacyWebIsPlumbed {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  [self openChannel];
+
+  XCTAssertEqual(_channel.clientNetworking, WCClientNetworkingLegacyWeb);
+}
+
+- (void)testLegacyFailFastDoesNotRetryForwardRequest {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:0 text:@""];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countPosts], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+}
+
+- (void)testMobileFailFastDoesNotRetryForwardRequest {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:0 text:@""];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countPosts], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+}
+
+- (void)testLegacyFailFastRetriesBackChannel {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  [self enableFailFast];
+  [self openChannel];
+  [self respondToRequest:1 status:0 text:@""];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileFailFastDoesNotRetryBackChannel {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [self respondToRequest:1 status:0 text:@""];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 1u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+}
+
+- (void)testMobileFailFastFailsOnTransportErrorAfter200 {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(_delegate.messages, @[ @"[\"a\"]" ]);
+  XCTAssertEqual([self countBackChannelGets], 1u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+}
+
+- (void)testMobileFailFastFailsOnAbortAfter200 {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeAbort];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(_delegate.messages, @[ @"[\"a\"]" ]);
+  XCTAssertEqual([self countBackChannelGets], 1u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+}
+
+- (void)testMobileFailFastIgnoresAbortAfterSelfClose {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  WCRecordingHTTPRequest *backChannel = [self openRequest:1];
+  XCTAssertNotNil(backChannel);
+  [_channel close];
+  [backChannel failWithErrorCode:WCRequestErrorCodeAbort];
+  [self runZeroDelayTimers];
+
+  XCTAssertTrue(backChannel.aborted);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileFailFastFailsOnMidChunkTransportError {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [self deliverToRequest:1 status:200 text:@"100\n[[1," headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 1u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorBadData) ]);
+}
+
+- (void)testMobileFailFastPostAckedThenTransportErrorClearsNonAckedMaps {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  __block BOOL flushed = NO;
+  __block NSUInteger nonAckedAtFlush = NSUIntegerMax;
+  __weak WCWebChannelClientInternal *weakChannel = _channel;
+  _channel.forwardChannelFlushedCallback = ^{
+    flushed = YES;
+    nonAckedAtFlush = weakChannel.nonAckedMaps.count;
+  };
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self deliverToRequest:2 status:200 text:WCChunk(@"[1,0,0]") headers:@{}];
+  [self failRequest:2 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertTrue(flushed);
+  XCTAssertEqual(nonAckedAtFlush, 0u);
+  XCTAssertEqual([self countPosts], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+  XCTAssertEqual(_channel.nonAckedMaps.count, 0u);
+}
+
+- (void)testMobileFailFastPostTransportErrorBeforeAckKeepsNonAckedMaps {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self deliverToRequest:2 status:200 text:@"10\n[1," headers:@{}];
+  [self failRequest:2 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countPosts], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorBadData) ]);
+  XCTAssertEqual(_channel.nonAckedMaps.count, 1u);
+}
+
+- (void)testLegacyFailFastTransportErrorAfter200StartsNewBackChannel {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  [self enableFailFast];
+  [self openChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileWithoutFailFastStartsNewBackChannelOnTransportError {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self openChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testLegacyFailFastRetriesDeadBackChannel {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:200 text:WCChunk(@"[1,5,10]")];
+  [self runZeroDelayTimers];
+  WCRecordedTimer *deadTimer = [self lastPendingTimer];
+  XCTAssertNotNil(deadTimer);
+  XCTAssertEqual(deadTimer.timeout, 2 * kWCRTTEstimate);
+  [deadTimer fire];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileFailFastIgnoresDeadBackChannel {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:200 text:WCChunk(@"[1,5,10]")];
+  [self runZeroDelayTimers];
+
+  WCRecordedTimer *pending = [self lastPendingTimer];
+  XCTAssertNotNil(pending);
+  XCTAssertNotEqual(pending.timeout, 2 * kWCRTTEstimate);
+  XCTAssertNotNil([self openRequest:1]);
+  XCTAssertEqual([self countBackChannelGets], 1u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testLegacyFailFastRetriesMissingBackChannel {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel.backChannelRequest setValue:[NSDate dateWithTimeIntervalSinceNow:-2 * kWCRTTEstimate]
+                                 forKey:@"requestStartTime"];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:200 text:WCChunk(@"[0,0,0]")];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countBackChannelGets], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileFailFastIgnoresMissingBackChannel {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel.backChannelRequest setValue:[NSDate dateWithTimeIntervalSinceNow:-2 * kWCRTTEstimate]
+                                 forKey:@"requestStartTime"];
+  [_channel send:@"n"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:200 text:WCChunk(@"[0,0,0]")];
+  [self runZeroDelayTimers];
+
+  XCTAssertNotNil([self openRequest:1]);
+  XCTAssertEqual([self countBackChannelGets], 1u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileFailFastDoesNotFoldIntoScheduledForwardRequest {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  _options.concurrentRequestLimit = 2;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [_channel send:@"b"];
+  [self respondToRequest:2 status:0 text:@""];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countPosts], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+  XCTAssertEqual(_channel.nonAckedMaps.count, 2u);
+}
+
+- (void)testMobileFailFastRequeuesEarlyPostForUnknownSidWhileOpening {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  _options.nonBlockingSend = YES;
+  [self enableFailFast];
+  [self createChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:1 status:400 text:@"Unknown SID"];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual(_channel.state, WCWebChannelClientStateOpening);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+  XCTAssertEqual(_channel.nonAckedMaps.count, 1u);
+
+  [self respondToRequest:0 status:200 text:WCChunk(kHandshakeResponse)];
+  [self runZeroDelayTimers];
+  XCTAssertEqual([self countPosts], 3u);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+}
+
+- (void)testMobileFailFastFailsOnEarlyPostNetworkError {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  _options.nonBlockingSend = YES;
+  [self enableFailFast];
+  [self createChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:1 status:0 text:@""];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual(_channel.state, WCWebChannelClientStateClosed);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
+}
+
+- (void)testMobileFailFastResendsEarlyPostsRejectedAfterHandshakeOnce {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  _options.nonBlockingSend = YES;
+  [self enableFailFast];
+  [self createChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [_channel send:@"b"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:0 status:200 text:WCChunk(kHandshakeResponse)];
+  [self runZeroDelayTimers];
+
+  NSUInteger beforeResend = _support.sent.count;
+  [self respondToRequest:1 status:400 text:@"Unknown SID"];
+  [self respondToRequest:2 status:400 text:@"Unknown SID"];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual(_channel.state, WCWebChannelClientStateOpened);
+  XCTAssertEqualObjects(_delegate.errors, @[]);
+  NSUInteger resendIndex = NSNotFound;
+  for (NSUInteger i = beforeResend; i < _support.sent.count; i++) {
+    if ([_support.sent[i][0] isEqualToString:@"POST"]) {
+      resendIndex = i;
+      break;
+    }
+  }
+  XCTAssertNotEqual(resendIndex, NSNotFound);
+  XCTAssertEqualObjects(_support.sent[resendIndex], (@[
+                          @"POST",
+                          [NSString stringWithFormat:@"%@?VER=8&SID=S&RID=%d&AID=0&t=1", kBaseURL,
+                                                     [self handshakeRID] + 3],
+                          kFormContentType, @"count=2&ofs=0&req1___data__=b&req0___data__=a"
+                        ]));
+
+  [self respondToRequest:resendIndex status:400 text:@"Unknown SID"];
+  [self runZeroDelayTimers];
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorUnknownSessionID) ]);
+}
+
+- (void)testMobileFailFastDoesNotResendNonEarlyPostForUnknownSid {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  _options.nonBlockingSend = YES;
+  [self enableFailFast];
+  [self openChannel];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:400 text:@"Unknown SID"];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual([self countPosts], 2u);
+  XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorUnknownSessionID) ]);
+}
+
 - (void)testRequestFailedSendsNetworkTest {
   WCInternalChannelParams *internalChannelParams = [[WCInternalChannelParams alloc] init];
   internalChannelParams.failFast = YES;
@@ -1264,17 +1631,17 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
 }
 
 /**
- * A non-200 status is handled at the first INTERACTIVE event with body bytes, before the request
- * completes. On the back channel, it fails the channel.
+ * A non-200 status is handled when the request completes, with the whole body, not at the first
+ * INTERACTIVE event with body bytes. On the back channel, it fails the channel.
  */
-- (void)testBadStatusIsHandledAtFirstInteractiveWithBody {
+- (void)testBadStatusIsHandledWhenRequestCompletes {
   [self openChannel];
-  [self deliverToRequest:1 status:503 text:@"" headers:@{}];
+  [self deliverToRequest:1 status:503 text:@"x" headers:@{}];
   [self runZeroDelayTimers];
   XCTAssertEqual(_support.sent.count, 2u);
   XCTAssertEqualObjects(_delegate.errors, @[]);
 
-  [self deliverToRequest:1 status:503 text:@"x" headers:@{}];
+  [self respondToRequest:1 status:503 text:@"y"];
   [self runZeroDelayTimers];
 
   XCTAssertEqualObjects(_delegate.errors, @[ @(WCWebChannelClientErrorRequestFailed) ]);
@@ -1528,6 +1895,21 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   }
 }
 
+- (void)failRequest:(NSUInteger)index errorCode:(WCRequestErrorCode)errorCode {
+  @autoreleasepool {
+    WCRecordingHTTPRequest *request = [self openRequest:index];
+    XCTAssertNotNil(request, @"Request %lu is not open", (unsigned long)index);
+    [request failWithErrorCode:errorCode];
+  }
+}
+
+- (void)enableFailFast {
+  WCInternalChannelParams *internalChannelParams =
+      _options.internalChannelParams ?: [[WCInternalChannelParams alloc] init];
+  internalChannelParams.failFast = YES;
+  _options.internalChannelParams = internalChannelParams;
+}
+
 /**
  * Opens the channel and completes the plain handshake with @c handshakeResponse. Requests 0 and 1
  * are the handshake and the first back channel.
@@ -1586,6 +1968,16 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   NSUInteger count = 0;
   for (NSArray<NSString *> *request in _support.sent) {
     if ([request[0] isEqualToString:@"POST"]) {
+      count++;
+    }
+  }
+  return count;
+}
+
+- (NSUInteger)countBackChannelGets {
+  NSUInteger count = 0;
+  for (NSArray<NSString *> *request in _support.sent) {
+    if ([request[0] isEqualToString:@"GET"] && [request[1] containsString:@"RID=rpc"]) {
       count++;
     }
   }
