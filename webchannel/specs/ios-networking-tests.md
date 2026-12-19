@@ -131,7 +131,7 @@ In the tables below, times are measured from the start of the fault.
 
 | ID | Scenario | Expected client behavior | Measure |
 | --- | --- | --- | --- |
-| T16 | `WCInternalChannelParams.failFast = YES`, pending writes, blackhole | The forward POST times out at 10–20 s and the channel fails immediately (no forward retry). The back channel still retries as in T2–T5. | Abort time |
+| T16 | `WCInternalChannelParams.failFast = YES`, pending writes, blackhole | The forward POST times out at 10–20 s and the channel fails immediately (no forward retry). The back channel still retries as in T2–T5. *(Pre-[#167](https://github.com/google/net_http/pull/167) baseline; see §11 for the updated mobile `fail_fast` cases.)* | Abort time |
 
 ## 7. Measurements
 
@@ -316,3 +316,81 @@ Before running N13 or N14, extend the opt-in logging in
 Follow §10.3 and [lessons learned](../benchmark/networking-failures/lessons-learned.md)
 for publication: relative times and sanitized per-trial labels only, keeping raw
 logs, addresses, and qlogs local.
+
+## 11. Mobile `fail_fast` verification (F1–F6)
+
+[#167](https://github.com/google/net_http/pull/167) adds
+`WCOptions.clientNetworking` (`WCClientNetworkingLegacyWeb` and
+`WCClientNetworkingMobile`, defaulting to `WCClientNetworkingMobile`) and
+extends `WCInternalChannelParams.failFast` when `clientNetworking` is
+`WCClientNetworkingMobile`. Build the demo app from #167 (or `main` once #167
+lands).
+
+### 11.1 Unit tests (Xcode / Simulator)
+
+Because `Build iOS Demo App` CI builds the demo app without running
+`WebChannel`'s CocoaPods `test_spec`, run the pod unit tests once in Xcode
+against #167 (in particular `WCWebChannelClientWireTest` and
+`WCChannelRequestTest`, including the 3 `NSInvocation`-based OCMock stubs).
+
+Deterministic protocol races and edge cases are covered directly by
+`WCWebChannelClientWireTest` and do not need to be reproduced against staging:
+
+- dead (`[1,5,10]`) and missing (`[0,0,0]`) back-channel heuristics skipped;
+- `WCRequestErrorCodeAbort` after HTTP 200 (and delayed abort ignored after
+  self-close);
+- mid-chunk transport error after HTTP 200 (`BadData`);
+- POST acked-then-transport-error (clears `nonAckedMaps` before the flush
+  callback) vs. transport error before ack (keeps `nonAckedMaps`);
+- failed POST not folded into an already-scheduled forward request;
+- early POST sent while `OPENING` rejected with `400 Unknown SID` under
+  `nonBlockingSend` (requeued once and re-sent; second `Unknown SID` fatal;
+  non-early POST `Unknown SID` fatal; early POST network error fatal).
+
+### 11.2 Prerequisite opt-in demo-app harness hooks
+
+`WebChannelService.swift` already sets `WCInternalChannelParams.shouldFailFast = true`
+when `NETTEST_FAILFAST=1`. Before running F1–F6, add three small opt-in hooks
+(gated behind `NETTEST_AUTORUN=1`, leaving normal launches unchanged):
+
+- **`clientNetworking` selector (`WebChannelService.swift`):** read
+  `NETTEST_CLIENT_NETWORKING` (`mobile` default, `legacy_web` sets
+  `options.clientNetworking = .legacyWeb`), and log both `clientNetworking` and
+  `failFast` in the connect options summary / structured log.
+- **SDK warnings (`TestAppSupport.swift`, `TestAppLogger.logWarning(_:)`):**
+  emit `NetworkFailureLog.emit("sdk_warning", ["text": message])` (currently
+  only prints to stdout) so `"HTTP transport error <N> after 200 (<rid>)"` is
+  recorded in the JSON trace.
+- **Close snapshot (`WebChannelService.swift`, `webChannelClosed(_:)`):** read
+  `(client as? (any WCWebChannelClientReadWrite))?.runtimeProperties` and
+  include `nonAckedCount` (`runtimeProperties.nonAckedMessages.count`) and
+  `lastStatusCode` (`runtimeProperties.lastStatusCode`) on the `"closed"` event.
+  (Read `nonAckedMessages` at close, not in `encounteredError`, because the
+  closed-channel snapshot is captured during `onClose`.)
+
+### 11.3 Common requirements
+
+Follow §10.1 (physical iPhone, fixed AP, router-side filtering for blackholes
+rather than Network Link Conditioner, both HTTP/2 on
+`webchannel.sandbox.google.com` and HTTP/3-started on
+`webchannel.googleapis.com`). Set `NETTEST_TRANSPORT_LOG=1` (plus
+`NETTEST_HTTP3=1` for HTTP/3) and at least 3 repetitions per case and protocol
+unless noted.
+
+### 11.4 Cases
+
+| ID | Case | Options & method | Expected (with #167) | Record |
+| --- | --- | --- | --- | --- |
+| F1 | **Idle stream, router-side blackhole (60 s)** | `mobile` (default), `NETTEST_FAILFAST=1`, idle stream. Wait for the back-channel GET (`RID=rpc`) to receive HTTP 200 and initial data/noop, then activate a 60 s router-side blackhole. | If `URLSession` fails the open GET after HTTP 200 (e.g. `-1001` or `-1005`), the SDK emits `sdk_warning` `"HTTP transport error ... after 200 (rpc)"` and immediately fails with `WCWebChannelClientErrorRequestFailed` (code 1), `lastStatusCode == 200`, `nonAckedCount == 0`, and **0 back-channel retries** (1 total `RID=rpc` GET; no silent `a1` replacement). If `URLSession` stays silent, the 45 s watchdog fires once and fails immediately with code 1 and 1 total `RID=rpc` GET. | Fault start, GET failure/timeout time, `transport_error`, `sdk_warning`, total `RID=rpc` GET count, `error` code/time, `closed` (`lastStatusCode`, `nonAckedCount`), protocol, `NWPathMonitor` |
+| F2 | **Idle stream, L3 down (15 s)** | `mobile`, `NETTEST_FAILFAST=1`, idle stream. After the back-channel GET receives HTTP 200, drop L3 (airplane mode, or Wi-Fi off with cellular disabled) for 15 s, then restore (compare against T9). | Open GET fails promptly on L3 loss (e.g. `-1005` / `-1009`); channel aborts immediately with code 1 (`RequestFailed`) and **1 total `RID=rpc` GET** (0 retries; does not wait through retry backoff or recover when L3 returns). | L3-down time, `transport_error`, `sdk_warning` (if status was 200), total `RID=rpc` GET count, `error` time/code, `closed` fields, protocol |
+| F3 | **Pending POST, router-side blackhole (60 s)** | `mobile`, `NETTEST_FAILFAST=1`. Activate the router-side filter, then trigger 1 echo send (`nettest.send`; compare against T16 / N11 T7). | Forward POST fails on its first transport error or 10–20 s watchdog with **0 forward retries** (1 total non-handshake POST). Channel aborts immediately with code 1 (`RequestFailed`) and `nonAckedCount == 1` at close. If the back-channel GET fails first, total `RID=rpc` GETs is still 1 and `nonAckedCount == 1`. | Send time, POST and GET timelines, `error` time/code, `closed` (`nonAckedCount`, `lastStatusCode`), protocol |
+| F4 | **Clean idle rotation + clean close (180 s, no fault)** | `mobile`, `NETTEST_FAILFAST=1`, idle stream for 180 s with no fault injection (compare against N6), then send `nettest.close`. | Each ~60 s server-side GET rotation finishes with no transport error (`WCRequestErrorCodeNoError`) and opens a replacement GET cleanly: 0 `sdk_warning` entries, 0 `error` events, and 3 clean rotations in 180 s. Closing via `nettest.close` produces no spurious `error` event from the self-abort (even with `stopFetchingTriggersCompletionHandler = YES`). | Per-GET start/end times and status, any `transport_error` or `sdk_warning`, total GET count, clean-close `error`/`closed` events, protocol |
+| F5 | **Controls: `legacy_web` and `failFast = NO`** *(×2–3 per protocol)* | **F5a:** `NETTEST_CLIENT_NETWORKING=legacy_web`, `NETTEST_FAILFAST=1`; run F2 (L3 down 15 s) or F1 (60 s blackhole) on an idle stream. **F5b:** `mobile` (default), `failFast` unset (`NO`); run F2 (L3 down 5–10 s, then up) or F1 (60 s blackhole). | **F5a:** back channel still retries (≥ 2 `RID=rpc` GETs) and emits no error-after-200 warning (optional spot-check: a pending POST still has 0 forward retries). **F5b:** unchanged baseline behavior — back channel retries and recovers on the same session when the outage ends (no new handshake). | `RID=rpc` GET count, `sdk_warning` absence, recovery vs. error outcome, protocol |
+| F6 | **Wi-Fi → cellular handoff** *(optional)* | `mobile`, `NETTEST_FAILFAST=1`, idle stream (compare against T12 / N10). Turn Wi-Fi off with working cellular enabled. | If iOS migrates seamlessly without failing the `URLSession` task, the channel stays open with 0 errors. If `URLSession` fails the in-flight GET (e.g. `-1005` after 200), mobile `fail_fast` aborts immediately with code 1 and 0 retries instead of opening a replacement GET over cellular. | `NWPathMonitor` transition, whether the GET stayed open or failed with `transport_error`, `sdk_warning`, `RID=rpc` GET count, `error` / `closed`, protocol |
+
+### 11.5 Reporting
+
+Follow §10.3 and [lessons learned](../benchmark/networking-failures/lessons-learned.md):
+publish relative times and sanitized per-trial labels under
+`webchannel/benchmark/networking-failures/<date>/report.md`, and keep raw logs,
+addresses, and qlogs local.
