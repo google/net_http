@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 
+#import "WCOptions.h"
 #import "WCRuntimeProperties.h"
 #import "WCWebChannelClient.h"
 #import "WCWebChannelClientProtocol.h"
@@ -11,7 +12,6 @@
 @class WCChannelRequest;
 @class WCQueuedMap;
 @class WCInternalChannelParams;
-@class WCOptions;
 @class WCConnectionState;
 @class WCRuntimeProperties;
 @protocol WCWebChannelInternalHTTPHandler;
@@ -70,6 +70,9 @@ static NSString *const kMetadataKey = @"__sm__";
 - (void)didReceivedFirstByteOfRequest:(WCChannelRequest *)request
                          responseText:(NSString *)responseText;
 
+/** Returns whether a non-zero transport error after HTTP 200 fails the request. */
+- (BOOL)shouldFailOnTransportError;
+
 @end
 
 /** The concrete WebChannel client. */
@@ -78,6 +81,7 @@ static NSString *const kMetadataKey = @"__sm__";
 /** The delegate for handling actions on the WebChannel. */
 @property(weak, nullable) id<WCWebChannelClientHandlerDelegate> delegate;
 @property(readonly) WCWebChannelClientState state;
+@property(nonatomic, readonly) WCClientNetworking clientNetworking;
 @property NSDictionary<NSString *, NSString *> *extraParams;
 @property(readonly) WCRuntimeProperties *runtimeProperties;
 @property(nonatomic) NSString *HTTPSessionIDParam;

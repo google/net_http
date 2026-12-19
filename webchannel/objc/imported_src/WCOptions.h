@@ -2,6 +2,12 @@
 
 @class WCInternalChannelParams;
 
+/** The client networking behavior. */
+typedef NS_ENUM(NSInteger, WCClientNetworking) {
+  WCClientNetworkingLegacyWeb,  // v8 protocol
+  WCClientNetworkingMobile,
+};
+
 /** For configuring the webchannel runtime behavior. */
 @interface WCOptions : NSObject
 
@@ -24,5 +30,6 @@
 @property(nonatomic, copy) NSString *clientProfile;
 @property(nonatomic, copy) NSString *networkTestURL;
 @property(nonatomic) WCInternalChannelParams *internalChannelParams;
+@property(nonatomic) WCClientNetworking clientNetworking;
 
 @end

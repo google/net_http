@@ -10,6 +10,7 @@
 #import <OCMock/OCMock.h>
 
 static const long kChannelRequestDefaultTimeout = 45;
+static const NSUInteger kMaxFailedResponseBytes = 64 * 1024;
 static NSString *const kFakePOSTResponse = @"7\n[0,0,7]";
 static NSString *const kFakeGETResponse = @"14\n[[1,[\"noop\"]]]14\n[[2,[\"noop\"]]]";
 
@@ -416,6 +417,70 @@ static NSString *const kFakeGETResponse = @"14\n[[1,[\"noop\"]]]14\n[[2,[\"noop\
 
   XCTAssertFalse([_request isSuccessful]);
   XCTAssertEqual(WCChannelRequestErrorUnknownSessionId, _request.lastError);
+  XCTAssertEqual(400, _request.lastStatusCode);
+}
+
+/** A 400 is classified by its whole body: "Unknown SID" may only arrive in a later part of it. */
+- (void)testBadRequestWithUnknownSIDInLaterPartSetsUnknownSessionIdError {
+  NSURLComponents *URLComponent = [NSURLComponents componentsWithString:@"url"];
+  [_request sendPOST:URLComponent withData:@"body" chunkDecoded:NO];
+
+  __block WCRequestReadyState readyState = WCRequestReadyStateInteractive;
+  OCMStub([_mockHttpRequest requestReadyState]).andDo(^(NSInvocation *invocation) {
+    WCRequestReadyState value = readyState;
+    [invocation setReturnValue:&value];
+  });
+  OCMStub([_mockHttpRequest status]).andReturn(400);
+  __block int completedRequests = 0;
+  OCMStub([_mockHTTPInternalHandler handleCompleteRequest:_request])
+      .andDo(^(NSInvocation *invocation) {
+        completedRequests++;
+      });
+
+  // The first part doesn't complete the request.
+  [_request stateChangedForRequest:_mockHttpRequest
+                      responseData:[@"<p>Error 400. " dataUsingEncoding:NSUTF8StringEncoding]];
+  XCTAssertEqual(0, completedRequests);
+  XCTAssertEqual(-1, _request.lastStatusCode);
+
+  readyState = WCRequestReadyStateComplete;
+  [_request stateChangedForRequest:_mockHttpRequest
+                      responseData:[@"Unknown SID</p>" dataUsingEncoding:NSUTF8StringEncoding]];
+  XCTAssertEqual(1, completedRequests);
+  XCTAssertFalse([_request isSuccessful]);
+  XCTAssertEqual(WCChannelRequestErrorUnknownSessionId, _request.lastError);
+  XCTAssertEqual(400, _request.lastStatusCode);
+}
+
+/**
+ * A failed response whose body reaches the limit is classified before it completes, and the request
+ * is aborted, so the body can't grow without bound.
+ */
+- (void)testBadRequestIsClassifiedWhenBodyReachesLimit {
+  NSURLComponents *URLComponent = [NSURLComponents componentsWithString:@"url"];
+  [_request sendPOST:URLComponent withData:@"body" chunkDecoded:NO];
+
+  OCMStub([_mockHttpRequest requestReadyState]).andReturn(WCRequestReadyStateInteractive);
+  OCMStub([_mockHttpRequest status]).andReturn(400);
+  __block int completedRequests = 0;
+  OCMStub([_mockHTTPInternalHandler handleCompleteRequest:_request])
+      .andDo(^(NSInvocation *invocation) {
+        completedRequests++;
+      });
+
+  // One byte short of the limit, the request waits for more of the body.
+  [_request stateChangedForRequest:_mockHttpRequest
+                      responseData:[NSMutableData dataWithLength:kMaxFailedResponseBytes - 1]];
+  XCTAssertEqual(0, completedRequests);
+  XCTAssertEqual(-1, _request.lastStatusCode);
+
+  OCMExpect([_mockHttpRequest abort]);
+  [_request stateChangedForRequest:_mockHttpRequest
+                      responseData:[@"x" dataUsingEncoding:NSUTF8StringEncoding]];
+  OCMVerifyAll((id)_mockHttpRequest);
+  XCTAssertEqual(1, completedRequests);
+  XCTAssertFalse([_request isSuccessful]);
+  XCTAssertEqual(WCChannelRequestErrorStatus, _request.lastError);
   XCTAssertEqual(400, _request.lastStatusCode);
 }
 
