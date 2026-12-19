@@ -117,6 +117,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   int _forwardChannelRetryCount;
   int _backChannelAttemptID;
   BOOL _failFast;
+  BOOL _mobileFailFast;
   BOOL _detectBufferingProxy;
   BOOL _fastHandshake;
   BOOL _fastHandshake2;
@@ -163,7 +164,9 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 
     _outgoingMaps = [@[] mutableCopy];
     _wireCodec = [[WCWireV8 alloc] initWithSupport:_support];
+    _clientNetworking = options ? options.clientNetworking : WCClientNetworkingMobile;
     _failFast = internalChannelParams.failFast;
+    _mobileFailFast = _clientNetworking == WCClientNetworkingMobile && _failFast;
     _fastHandshake2 = options.fastHandshake2;
     _fastHandshake = options.fastHandshake || _fastHandshake2;
     if (!_fastHandshake2 && _fastHandshake && options.enableBinaryEncoding) {
@@ -179,7 +182,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
     _baseRetryDelay = internalChannelParams.baseRetryDelay;
     _retryDelaySeed = internalChannelParams.retryDelaySeed;
     _forwardChannelMaxRetries = internalChannelParams.forwardChannelMaxRetries;
-    _backChannelMaxRetries = kWCDefaultBackChannelMaxRetries;
+    _backChannelMaxRetries = _mobileFailFast ? 0 : kWCDefaultBackChannelMaxRetries;
     _forwardChannelRequestTimeout = internalChannelParams.forwardChannelRequestTimeout;
     _sessionID = @"";
     _forwardChannelRequestPool = [[WCForwardChannelRequestPool alloc]
@@ -268,8 +271,11 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
        (currentState == WCWebChannelClientStateOpening && !isHandshake))) {
     NSArray<id> *responseArray = [_wireCodec decodeMessage:response level:kDecodeLevelOne];
     if (responseArray.count == kResponseArrayCountThree) {
-      if (currentState == WCWebChannelClientStateOpened) {
+      if (currentState == WCWebChannelClientStateOpened && !_mobileFailFast) {
         [self handlePOSTResponse:responseArray request:request];
+      }
+      if (_mobileFailFast) {
+        request.pendingMessages = [NSMutableArray array];
       }
       [self checkForwardChannelFlush];
     } else {
@@ -354,6 +360,10 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
     _bufferProxyDetectionDone = YES;
     [_support notifyStatEvent:WCRequestStatNoProxy];
   }
+}
+
+- (BOOL)shouldFailOnTransportError {
+  return _mobileFailFast;
 }
 
 #pragma mark - WebChannel client states internal handlers
@@ -862,6 +872,9 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
                                          delegate:self
                                           retryID:_forwardChannelRetryCount + 1];
   request.extraHeaders = _extraHeaders;
+  if (self.state == WCWebChannelClientStateOpening) {
+    request.earlyPost = YES;
+  }
 
   if (retryRequest != nil) {
     [self requeuePendingMaps:retryRequest];
@@ -1013,6 +1026,19 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 
 - (BOOL)shouldRetryForwardChannel:(WCChannelRequest *)request {
   WCWebChannelClientState currentState = self.state;
+  if (_mobileFailFast) {
+    if (!request.earlyPost || request.lastError != WCChannelRequestErrorUnknownSessionId) {
+      return NO;
+    }
+    [self requeuePendingMaps:request];
+    if (currentState == WCWebChannelClientStateOpened) {
+      [self checkForwardChannelAvailabilityThenStart];
+    } else {
+      _nonBlockingSendFailed = YES;
+    }
+    _forwardRetryPendingMessagesScheduled = YES;
+    return NO;
+  }
   BOOL isHandshake = [self isHandshakeRequest:request];
   if (_nonBlockingSendEnabled && !isHandshake && currentState == WCWebChannelClientStateOpening) {
     _nonBlockingSendFailed = YES;

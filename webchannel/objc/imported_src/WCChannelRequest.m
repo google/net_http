@@ -26,6 +26,12 @@ static const int kStatusCodeOK = 200;
 static const int kStatusCodeBadRequest = 400;
 
 /**
+ * A failed (non-200) response is classified when it completes, or as soon as its body reaches this
+ * many bytes, so the body can't grow without bound. As in C++ (`kMaxFailedResponseBytes`).
+ */
+static const NSUInteger kMaxFailedResponseBytes = 64 * 1024;
+
+/**
  * The timeout given to the HTTP layer, in seconds: a year, longer than any watchdog. Only the
  * watchdog times out a request, as in C++, where the HTTP layer gets no timeout. A platform timeout
  * that fired first would complete a stalled response as a success.
@@ -301,6 +307,11 @@ static NSString *const kPageIDKey = @"X-Goog-PageId";
     return;
   }
 
+  if (readyState != WCRequestReadyStateComplete && statusCode != kStatusCodeOK &&
+      _responseData.length < kMaxFailedResponseBytes) {
+    return;
+  }
+
   [self notifyServerReachabilityOnReadyState:readyState errorCode:errorCode statusCode:statusCode];
 
   [self cancelReadyStateTimer];
@@ -346,12 +357,20 @@ static NSString *const kPageIDKey = @"X-Goog-PageId";
   }
 
   if (!_cancelled) {
-    [self handleReadyStateChangeNotCancelled:readyState];
+    [self handleReadyStateChangeNotCancelled:readyState errorCode:errorCode];
   }
 }
 
-- (void)handleReadyStateChangeNotCancelled:(WCRequestReadyState)readyState {
+- (void)handleReadyStateChangeNotCancelled:(WCRequestReadyState)readyState
+                                 errorCode:(WCRequestErrorCode)errorCode {
   if (readyState == WCRequestReadyStateComplete) {
+    if (errorCode != WCRequestErrorCodeNoError && [_delegate shouldFailOnTransportError]) {
+      _successful = NO;
+      _lastError = WCChannelRequestErrorStatus;
+      [_support.logger
+          logWarning:[NSString stringWithFormat:@"HTTP transport error %ld after 200 (%@)",
+                                                (long)errorCode, _requestID]];
+    }
     [_delegate handleCompleteRequest:self];
   } else {
     _successful = NO;
