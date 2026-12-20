@@ -36,7 +36,7 @@
 }
 
 - (void)testOnReadyStateChangeEventSuccess {
-  id mockHTTPRequest = OCMProtocolMock(@protocol(WCHTTPRequest));
+  id<WCHTTPRequest> mockHTTPRequest = OCMProtocolMock(@protocol(WCHTTPRequest));
   OCMStub([mockHTTPRequest requestReadyState]).andReturn(WCRequestReadyStateComplete);
   OCMStub([mockHTTPRequest requestErrorCode]).andReturn(WCRequestErrorCodeNoError);
   OCMStub([mockHTTPRequest status]).andReturn(200);
@@ -48,7 +48,7 @@
 }
 
 - (void)testOnReadyStateChangeEventError {
-  id mockHTTPRequest = OCMProtocolMock(@protocol(WCHTTPRequest));
+  id<WCHTTPRequest> mockHTTPRequest = OCMProtocolMock(@protocol(WCHTTPRequest));
   OCMStub([mockHTTPRequest requestReadyState]).andReturn(WCRequestReadyStateComplete);
   OCMStub([mockHTTPRequest requestErrorCode]).andReturn(WCRequestErrorCodeHTTPError);
   OCMStub([mockHTTPRequest status]).andReturn(500);
