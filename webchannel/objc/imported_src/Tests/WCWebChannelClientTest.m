@@ -947,7 +947,7 @@ static const double kRunLoopDelay = 0.1;
   // 3. The server rejects the early POST with "Unknown SID" because the handshake has not
   // registered the client SID yet. Drive the real classification path: WCChannelRequest maps
   // 400 + "Unknown SID" to UnknownSessionId, exactly as the C++ client does.
-  id mockHTTPRequest = OCMPartialMock(_fakeRequest);
+  id<WCHTTPRequest> mockHTTPRequest = OCMPartialMock(_fakeRequest);
   OCMStub([mockHTTPRequest requestReadyState]).andReturn(WCRequestReadyStateComplete);
   OCMStub([mockHTTPRequest status]).andReturn(400);
   NSData *errorBody =
