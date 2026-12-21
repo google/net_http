@@ -2,6 +2,7 @@
 
 **Start here:** the [2026-12-16 round 2 results and close-out](summary-2026-12-16.md)
 (N1–N12 complete; round 1 item P1 closed; #162 log investigation recorded;
+optional [N13–N14 diagnostics](2026-12-18/n13-n14.md) added in #165;
 spec in [§10](../../specs/ios-networking-tests.md#10-round-2-additional-coverage)).
 Earlier summaries: [2026-11-21 round 1 close-out](summary-2026-11-21.md) and
 [2026-11-15 summary](summary-2026-11-15.md).
@@ -11,6 +12,10 @@ limits and guidance for designing future networking-failure experiments.
 
 Round 2 dated reports:
 
+- [2026-12-18 N13 and N14 diagnostics](2026-12-18/n13-n14.md): optional
+  follow-up on iPhone 17 covering N13 (running HTTP/3 GET with expanded `NWPath`
+  and underlying-error logging) and N14 (fresh HTTP/2-configured handshake with
+  task-metric phase timestamps; #164, #165).
 - [2026-12-11 log investigation](2026-12-11/log-investigation.md): follow-up on
   recovered N12 qlogs, new-connection failure timings, and AP authentication
   records (#162).
