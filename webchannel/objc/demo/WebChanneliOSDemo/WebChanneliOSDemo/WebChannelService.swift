@@ -186,11 +186,26 @@ final class WebChannelService: NSObject, @unchecked Sendable {
     options.isNonBlockingSend = nonBlockingSend
     options.isBlockingHandshake = blockingHandshake
     options.httpSessionIDParam = "gsessionid"
-    if NetworkFailureLog.enabled && ProcessInfo.processInfo.environment["NETTEST_FAILFAST"] == "1" {
+    let failFast =
+      NetworkFailureLog.enabled && ProcessInfo.processInfo.environment["NETTEST_FAILFAST"] == "1"
+    if failFast {
       let params = WCInternalChannelParams()
       params.shouldFailFast = true
       options.internalChannelParams = params
     }
+    if NetworkFailureLog.enabled,
+      let mode = ProcessInfo.processInfo.environment["NETTEST_CLIENT_NETWORKING"], !mode.isEmpty
+    {
+      switch mode {
+      case "legacy_web":
+        options.clientNetworking = .legacyWeb
+      case "mobile":
+        options.clientNetworking = .mobile
+      default:
+        log("!!! Ignoring unknown NETTEST_CLIENT_NETWORKING=\"\(mode)\"; using mobile")
+      }
+    }
+    let clientNetworkingLabel = options.clientNetworking == .legacyWeb ? "legacy_web" : "mobile"
 
     if blockingHandshake {
       options.initialMessageHeaders = [
@@ -202,13 +217,19 @@ final class WebChannelService: NSObject, @unchecked Sendable {
       ">>> [1. Handshake Request] Opening WebChannel connection to: "
         + "\(url.absoluteString)"
     )
-    log(
+    var optionsSummary =
       ">>> Options: enableBinaryEncoding=\(enableBinaryEncoding), "
-        + "nonBlockingSend=\(nonBlockingSend), "
-        + "blockingHandshake=\(blockingHandshake), "
-        + "sendRawJson=\(sendRawJson), fastHandshake=\(fastHandshake), "
-        + "fastHandshake2=\(fastHandshake2)"
-    )
+      + "nonBlockingSend=\(nonBlockingSend), "
+      + "blockingHandshake=\(blockingHandshake), "
+      + "sendRawJson=\(sendRawJson), fastHandshake=\(fastHandshake), "
+      + "fastHandshake2=\(fastHandshake2)"
+    if NetworkFailureLog.enabled {
+      optionsSummary += ", clientNetworking=\(clientNetworkingLabel), failFast=\(failFast)"
+    }
+    log(optionsSummary)
+    NetworkFailureLog.emit(
+      "connect_options",
+      ["clientNetworking": clientNetworkingLabel, "failFast": failFast])
 
     connectTime = CFAbsoluteTimeGetCurrent()
     state = .connecting
@@ -618,7 +639,14 @@ extension WebChannelService: WCWebChannelClientHandlerDelegate {
   }
 
   func webChannelClosed(_ client: any WCWebChannelClientProtocol) {
-    NetworkFailureLog.emit("closed")
+    if NetworkFailureLog.enabled {
+      var fields: [String: Any] = [:]
+      if let runtimeProperties = (client as? (any WCWebChannelClientReadWrite))?.runtimeProperties {
+        fields["nonAckedCount"] = runtimeProperties.nonAckedMessages?.count ?? 0
+        fields["lastStatusCode"] = runtimeProperties.lastStatusCode
+      }
+      NetworkFailureLog.emit("closed", fields)
+    }
     DispatchQueue.main.async {
       self.state = .disconnected
       self.client = nil
