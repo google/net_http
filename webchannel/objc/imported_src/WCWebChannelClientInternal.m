@@ -96,6 +96,8 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 }
 
 @interface WCWebChannelClientInternal () <WCWebChannelInternalHTTPHandler, WCTestNetworkCallback>
+@property(readwrite) WCChannelLastError lastError;
+@property(copy) NSArray<WCQueuedMap *> *nonAckedMapsWithClosedChannel;
 @end
 
 @implementation WCWebChannelClientInternal {
@@ -134,8 +136,6 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   WCNetUtils *_netUtils;
   /** The URL of the network test request, from the options or built on the first test. */
   NSURL *_networkTestURL;
-
-  NSMutableArray<WCQueuedMap *> *_nonAckedMapsWithClosedChannel;
 
   dispatch_queue_t _dispatchQueue;
 
@@ -339,7 +339,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 
   if (request.successful) {
     if (isMobile && transportError != WCRequestErrorCodeNoError) {
-      _lastError = (WCChannelLastError){
+      self.lastError = (WCChannelLastError){
           .statusCode = _lastStatusCode,
           .requestError = WCChannelRequestErrorUnknown,
           .transportError = transportError,
@@ -360,7 +360,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   }
 
   if (isMobile) {
-    _lastError = (WCChannelLastError){
+    self.lastError = (WCChannelLastError){
         .statusCode = _lastStatusCode,
         .requestError = request.lastError,
         .transportError = transportError,
@@ -537,7 +537,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   self.extraParams = [localMessageUrlParams copy];
   if (currentState == WCWebChannelClientStateInit ||
       currentState == WCWebChannelClientStateClosed) {
-    _lastError = (WCChannelLastError){.statusCode = -1};
+    self.lastError = (WCChannelLastError){.statusCode = -1};
     _backChannelBinaryEncodingEnabled = NO;
     _forwardChannelURL = [self createDataURL:_path];
     [self checkForwardChannelAvailabilityThenStart];
@@ -1155,20 +1155,21 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   _handshakeRequestID = nil;
   _nonBlockingSendFailed = NO;
   _backChannelBinaryEncodingEnabled = NO;
-  _nonAckedMapsWithClosedChannel = [@[] mutableCopy];
   NSArray<WCQueuedMap *> *copyOfpendingMessages = [_forwardChannelRequestPool.pendingMessages copy];
   NSArray<WCQueuedMap *> *copyOfUndeliveredMaps = [_outgoingMaps copy];
-  if (copyOfpendingMessages.count > 0 || _outgoingMaps.count > 0) {
+  NSMutableArray<WCQueuedMap *> *closedMaps = [NSMutableArray array];
+  if (copyOfpendingMessages.count > 0 || copyOfUndeliveredMaps.count > 0) {
     [_support.logger
         logDebug:[NSString
                      stringWithFormat:@"Number of undelivered maps pending: %lu, outgoing: %lu",
                                       (unsigned long)copyOfpendingMessages.count,
-                                      (unsigned long)_outgoingMaps.count]];
-    [_nonAckedMapsWithClosedChannel addObjectsFromArray:copyOfpendingMessages];
-    [_nonAckedMapsWithClosedChannel addObjectsFromArray:copyOfUndeliveredMaps];
+                                      (unsigned long)copyOfUndeliveredMaps.count]];
+    [closedMaps addObjectsFromArray:copyOfpendingMessages];
+    [closedMaps addObjectsFromArray:copyOfUndeliveredMaps];
     [_forwardChannelRequestPool clearPendingMessages];
     [_outgoingMaps removeAllObjects];
   }
+  self.nonAckedMapsWithClosedChannel = closedMaps;
   [self triggerClosedWithPendingData:copyOfpendingMessages undeliveredData:copyOfUndeliveredMaps];
 }
 
@@ -1428,7 +1429,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 
 - (NSMutableArray<WCQueuedMap *> *)nonAckedMaps {
   if (self.state == WCWebChannelClientStateClosed) {
-    return _nonAckedMapsWithClosedChannel;
+    return [self.nonAckedMapsWithClosedChannel mutableCopy];
   }
 
   NSMutableArray<WCQueuedMap *> *nonAckedMaps = [@[] mutableCopy];
@@ -1438,7 +1439,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 }
 
 - (BOOL)hasNonAckedMapsAtClose {
-  return _nonAckedMapsWithClosedChannel != nil;
+  return self.nonAckedMapsWithClosedChannel != nil;
 }
 
 @end

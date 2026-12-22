@@ -105,7 +105,7 @@ typedef struct {
 @property(nonatomic) NSTimeInterval forwardChannelRequestTimeout;
 @property(nonatomic, readonly) int backChannelMaxRetries;
 @property(nonatomic, readonly) int lastStatusCode;
-@property(nonatomic, readonly) WCChannelLastError lastError;
+@property(readonly) WCChannelLastError lastError;
 @property(nonatomic, readonly) int64_t lastResponseCount;
 @property(nonatomic, readonly) int64_t lastPostResponseCount;
 @property(nonatomic) WCWebChannelClientError error;
@@ -114,7 +114,7 @@ typedef struct {
 @property(nonatomic, readonly) WCChannelRequest *backChannelRequest;
 @property(nonatomic, readonly) NSMutableArray<WCQueuedMap *> *outgoingMaps;
 @property(nonatomic, readonly) NSMutableArray<WCQueuedMap *> *nonAckedMaps;
-@property(nonatomic, readonly) BOOL hasNonAckedMapsAtClose;
+@property(readonly) BOOL hasNonAckedMapsAtClose;
 @property(nonatomic, readonly) int backChannelRetryCount;
 @property(nonatomic) WCAckCommitCallbackBlock forwardChannelFlushedCallback;
 @property(nonatomic, readonly, getter=isBackChannelBinaryEncodingEnabled)

@@ -2079,6 +2079,63 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
                                                   transportError:WCTransportErrorAbort]));
 }
 
+- (void)testRuntimePropertiesAfterChannelDeallocatedReturnsDefaults {
+  __weak WCWebChannelClientInternal *weakChannel = nil;
+  WCRuntimeProperties *props = nil;
+  @autoreleasepool {
+    _options.clientNetworking = WCClientNetworkingMobile;
+    [self enableFailFast];
+    props = [self openObservedChannel];
+    weakChannel = _channel;
+    [_channel send:@"unsent"];
+    [self runZeroDelayTimers];
+    [self failRequest:2 status:503 text:@"down" errorCode:WCRequestErrorCodeHTTPError];
+    [self runZeroDelayTimers];
+    XCTAssertEqual(props.lastError.statusCode, 503);
+    XCTAssertEqualObjects(props.nonAckedMessages, @[ @"unsent" ]);
+    _channel = nil;
+    _delegate = nil;
+    [self releaseRequests];
+  }
+  XCTAssertNil(weakChannel);
+  XCTAssertEqualObjects(props.lastError, [[WCLastError alloc] init]);
+  XCTAssertEqualObjects(props.nonAckedMessages, @[]);
+}
+
+- (void)testMobileNonAckedMessagesSkipsMapWithoutRawDataKey {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  WCRuntimeProperties *props = [self createObservedChannel];
+  [_channel sendMap:@{@"other" : @"value"} context:nil];
+  [_channel send:@"ok"];
+  XCTAssertEqualObjects(props.nonAckedMessages, @[ @"ok" ]);
+}
+
+- (void)testLastErrorEqualityHashAndCopy {
+  WCLastError *base = [[WCLastError alloc] initWithStatusCode:200
+                                                 requestError:WCRequestErrorStatus
+                                               transportError:WCTransportErrorException];
+  WCLastError *same = [[WCLastError alloc] initWithStatusCode:200
+                                                 requestError:WCRequestErrorStatus
+                                               transportError:WCTransportErrorException];
+  XCTAssertEqualObjects(base, base);
+  XCTAssertEqualObjects(base, same);
+  XCTAssertEqual(base.hash, same.hash);
+  XCTAssertEqualObjects([base copy], base);
+  XCTAssertNotEqualObjects(base, nil);
+  XCTAssertNotEqualObjects(base, @"not-an-error");
+  XCTAssertNotEqualObjects(base,
+                           ([[WCLastError alloc] initWithStatusCode:500
+                                                       requestError:WCRequestErrorStatus
+                                                     transportError:WCTransportErrorException]));
+  XCTAssertNotEqualObjects(base,
+                           ([[WCLastError alloc] initWithStatusCode:200
+                                                       requestError:WCRequestErrorTimeout
+                                                     transportError:WCTransportErrorException]));
+  XCTAssertNotEqualObjects(base, ([[WCLastError alloc] initWithStatusCode:200
+                                                             requestError:WCRequestErrorStatus
+                                                           transportError:WCTransportErrorAbort]));
+}
+
 #pragma mark - Private
 
 - (void)createChannel {
