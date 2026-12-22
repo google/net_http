@@ -4,6 +4,7 @@
 #import "WCChannelRequest.h"
 #import "WCInternalChannelParams.h"
 #import "WCOptions.h"
+#import "WCRuntimeProperties.h"
 #import "WCSupport.h"
 #import "WCTimer.h"
 #import "WCWebChannelClient.h"
@@ -119,6 +120,7 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
                      data:(NSData *)data
                   headers:(NSDictionary<NSString *, NSString *> *)headers;
 - (void)failWithErrorCode:(WCRequestErrorCode)errorCode;
+- (void)failWithStatus:(int)status text:(NSString *)text errorCode:(WCRequestErrorCode)errorCode;
 @end
 
 @implementation WCRecordingHTTPRequest {
@@ -201,6 +203,15 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   _requestErrorCode = errorCode;
   _requestReadyState = WCRequestReadyStateComplete;
   [_requestReadyStateChangeHandler stateChangedForRequest:self responseData:[NSData data]];
+}
+
+- (void)failWithStatus:(int)status text:(NSString *)text errorCode:(WCRequestErrorCode)errorCode {
+  _status = status;
+  _requestErrorCode = errorCode;
+  _requestReadyState = WCRequestReadyStateComplete;
+  [_requestReadyStateChangeHandler
+      stateChangedForRequest:self
+                responseData:[text dataUsingEncoding:NSUTF8StringEncoding]];
 }
 
 - (void)recordMethod:(NSString *)method
@@ -311,10 +322,17 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
 
 /** Records what the channel reports to its delegate. */
 @interface WCRecordingDelegate : NSObject <WCWebChannelClientHandlerDelegate>
+@property(nonatomic, weak) WCRuntimeProperties *runtimeProperties;
 @property(nonatomic, readonly) BOOL closed;
 @property(nonatomic, readonly) NSMutableArray<NSNumber *> *errors;
 /** The messages delivered, in JSON. */
 @property(nonatomic, readonly) NSMutableArray<NSString *> *messages;
+@property(nonatomic, readonly) WCLastError *lastErrorAtError;
+@property(nonatomic, readonly) WCLastError *lastErrorAtClose;
+@property(nonatomic, readonly) int lastStatusCodeAtError;
+@property(nonatomic, readonly) int lastStatusCodeAtClose;
+@property(nonatomic, readonly) NSArray<id> *nonAckedAtError;
+@property(nonatomic, readonly) NSArray<id> *nonAckedAtClose;
 @end
 
 @implementation WCRecordingDelegate
@@ -324,6 +342,8 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   if (self) {
     _errors = [NSMutableArray array];
     _messages = [NSMutableArray array];
+    _lastStatusCodeAtError = -1;
+    _lastStatusCodeAtClose = -1;
   }
   return self;
 }
@@ -333,6 +353,11 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
 
 - (void)webChannelClosed:(id<WCWebChannelClientProtocol>)client {
   _closed = YES;
+  if (_runtimeProperties != nil) {
+    _lastErrorAtClose = _runtimeProperties.lastError;
+    _lastStatusCodeAtClose = _runtimeProperties.lastStatusCode;
+    _nonAckedAtClose = _runtimeProperties.nonAckedMessages;
+  }
 }
 
 - (void)webChannel:(id<WCWebChannelClientProtocol>)client didReceiveMessage:(id)message {
@@ -345,6 +370,11 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
 - (void)webChannel:(id<WCWebChannelClientProtocol>)client
     encounteredError:(WCWebChannelClientError)error {
   [_errors addObject:@(error)];
+  if (_runtimeProperties != nil) {
+    _lastErrorAtError = _runtimeProperties.lastError;
+    _lastStatusCodeAtError = _runtimeProperties.lastStatusCode;
+    _nonAckedAtError = _runtimeProperties.nonAckedMessages;
+  }
 }
 
 - (void)webChannel:(id<WCWebChannelClientProtocol>)client
@@ -1782,6 +1812,273 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
   XCTAssertNotEqual([self retryDelayAfterSeedingRand], [self retryDelayAfterSeedingRand]);
 }
 
+- (void)testLegacyWebLeavesNewGettersEmpty {
+  _options.clientNetworking = WCClientNetworkingLegacyWeb;
+  WCRuntimeProperties *props = [self createObservedChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [self respondToRequest:0 status:200 text:WCChunk(kHandshakeResponse)];
+  [self runZeroDelayTimers];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [self failRequest:2 status:503 text:@"down" errorCode:WCRequestErrorCodeHTTPError];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqual(props.lastStatusCode, 503);
+  XCTAssertEqualObjects(props.lastError, [[WCLastError alloc] init]);
+  XCTAssertEqualObjects(props.nonAckedMessages, @[]);
+  XCTAssertGreaterThan(_delegate.errors.count, 0u);
+  XCTAssertTrue(_delegate.closed);
+}
+
+- (void)testMobileDefaultsBeforeFailure {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  WCRuntimeProperties *props = [self createObservedChannel];
+
+  WCLastError *expected = [[WCLastError alloc] initWithStatusCode:-1
+                                                     requestError:WCRequestErrorNone
+                                                   transportError:WCTransportErrorNone];
+  XCTAssertEqualObjects(props.lastError, expected);
+  XCTAssertEqualObjects(props.nonAckedMessages, @[]);
+}
+
+- (void)testMobileFailFastRecordsTransportErrorAfter200AtErrorAndClose {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  WCLastError *expected = [[WCLastError alloc] initWithStatusCode:200
+                                                     requestError:WCRequestErrorStatus
+                                                   transportError:WCTransportErrorException];
+  XCTAssertEqualObjects(_delegate.lastErrorAtError, expected);
+  XCTAssertEqualObjects(_delegate.lastErrorAtClose, expected);
+  XCTAssertEqual(_delegate.lastStatusCodeAtError, 200);
+  XCTAssertEqual(_delegate.lastStatusCodeAtClose, 200);
+  XCTAssertEqualObjects(props.lastError, expected);
+}
+
+- (void)testMobileWithoutFailFastRecordsErrorAfter200AndPersistsAcross200 {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [self deliverToRequest:1 status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  WCLastError *expected = [[WCLastError alloc] initWithStatusCode:200
+                                                     requestError:WCRequestErrorNone
+                                                   transportError:WCTransportErrorException];
+  XCTAssertEqual(_delegate.errors.count, 0u);
+  XCTAssertEqualObjects(props.lastError, expected);
+
+  [_channel send:@"ok"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:3 status:200 text:WCChunk(@"[1,1,0]")];
+  [self runZeroDelayTimers];
+  XCTAssertEqualObjects(props.lastError, expected);
+}
+
+- (void)testMobileRecordsMidChunkTransportError {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [self deliverToRequest:1 status:200 text:@"100\n[[1," headers:@{}];
+  [self failRequest:1 errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  WCLastError *expected = [[WCLastError alloc] initWithStatusCode:200
+                                                     requestError:WCRequestErrorBadData
+                                                   transportError:WCTransportErrorException];
+  XCTAssertEqualObjects(props.lastError, expected);
+}
+
+- (void)testMobileRecordsUnknownSidAndStatusZero {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  WCRuntimeProperties *props = [self createObservedChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [self failRequest:0 status:400 text:@"Unknown SID" errorCode:WCRequestErrorCodeHTTPError];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(props.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:400
+                                                    requestError:WCRequestErrorUnknownSessionID
+                                                  transportError:WCTransportErrorHTTPError]));
+
+  WCRuntimeProperties *secondProps = [self createObservedChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [self failRequest:_support.sent.count - 1 status:0 text:@"" errorCode:WCRequestErrorCodeOffline];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(secondProps.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:0
+                                                    requestError:WCRequestErrorStatus
+                                                  transportError:WCTransportErrorOffline]));
+}
+
+- (void)testMobileRecordsWatchdogTimeout {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  WCRuntimeProperties *props = [self createObservedChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  WCRecordedTimer *handshakeTimer = [self lastPendingTimer];
+  XCTAssertNotNil(handshakeTimer);
+  [handshakeTimer fire];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(props.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:-1
+                                                    requestError:WCRequestErrorTimeout
+                                                  transportError:WCTransportErrorNone]));
+
+  WCRuntimeProperties *secondProps = [self openObservedChannel];
+  NSUInteger getIndex = _support.sent.count - 1;
+  [self deliverToRequest:getIndex status:200 text:WCChunk(@"[[1,[\"a\"]]]") headers:@{}];
+  WCRecordedTimer *getTimer = [self lastPendingTimer];
+  XCTAssertNotNil(getTimer);
+  [getTimer fire];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(secondProps.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:200
+                                                    requestError:WCRequestErrorTimeout
+                                                  transportError:WCTransportErrorNone]));
+}
+
+- (void)testMobileLastErrorPersistsAcrossRetryAndStopAndClearsOnConnect {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [self failRequest:2 status:0 text:@"" errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+  [self respondToRequest:3 status:200 text:WCChunk(@"[1,0,0]")];
+  [self runZeroDelayTimers];
+
+  WCLastError *firstError = [[WCLastError alloc] initWithStatusCode:0
+                                                       requestError:WCRequestErrorStatus
+                                                     transportError:WCTransportErrorException];
+  XCTAssertEqualObjects(props.lastError, firstError);
+
+  [self respondToRequest:1 status:200 text:WCChunk(@"[[1,[\"stop\"]]]")];
+  [self runZeroDelayTimers];
+  XCTAssertEqualObjects(props.lastError, firstError);
+
+  [_channel open];
+  XCTAssertEqualObjects(props.lastError, [[WCLastError alloc] init]);
+}
+
+- (void)testMobileLastErrorOverwrittenByLaterFailure {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [self failRequest:1 status:0 text:@"" errorCode:WCRequestErrorCodeTimeout];
+  [self runZeroDelayTimers];
+  XCTAssertEqualObjects(props.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:0
+                                                    requestError:WCRequestErrorStatus
+                                                  transportError:WCTransportErrorTimeout]));
+
+  [self respondToRequest:2 status:200 text:@""];
+  [self runZeroDelayTimers];
+  XCTAssertEqualObjects(props.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:200
+                                                    requestError:WCRequestErrorNoData
+                                                  transportError:WCTransportErrorNone]));
+}
+
+- (void)testMobileDisconnectFailureDoesNotOverwriteLastError {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [_channel send:@"unsent"];
+  [self runZeroDelayTimers];
+  [_channel close];
+  [self failRequest:3 status:503 text:@"down" errorCode:WCRequestErrorCodeHTTPError];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(props.lastError, [[WCLastError alloc] init]);
+  XCTAssertEqualObjects(_delegate.nonAckedAtClose, @[ @"unsent" ]);
+  XCTAssertEqualObjects(props.nonAckedMessages, @[ @"unsent" ]);
+}
+
+- (void)testMobileNonAckedMessagesSortedAcrossRequeueAndEmptyInOnError {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  _options.nonBlockingSend = YES;
+  WCRuntimeProperties *props = [self createObservedChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [_channel send:@"a"];
+  [self runZeroDelayTimers];
+  [_channel send:@"b"];
+  [self runZeroDelayTimers];
+  [self respondToRequest:0 status:200 text:WCChunk(kHandshakeResponse)];
+  [self runZeroDelayTimers];
+  [self failRequest:1 status:400 text:@"Unknown SID" errorCode:WCRequestErrorCodeHTTPError];
+  [self failRequest:2 status:400 text:@"Unknown SID" errorCode:WCRequestErrorCodeHTTPError];
+  XCTAssertEqualObjects(props.nonAckedMessages, (@[ @"a", @"b" ]));
+
+  [self runZeroDelayTimers];
+  NSUInteger resendIndex = _support.sent.count - 1;
+  XCTAssertEqualObjects(_support.sent[resendIndex][0], @"POST");
+  [_channel send:@"c"];
+  [self failRequest:resendIndex status:0 text:@"" errorCode:WCRequestErrorCodeException];
+  [self runZeroDelayTimers];
+
+  XCTAssertGreaterThan(_delegate.errors.count, 0u);
+  XCTAssertEqualObjects(_delegate.nonAckedAtError, @[]);
+  XCTAssertEqualObjects(_delegate.nonAckedAtClose, (@[ @"a", @"b", @"c" ]));
+  XCTAssertEqualObjects(props.nonAckedMessages, (@[ @"a", @"b", @"c" ]));
+}
+
+- (void)testMobileNonAckedMessagesSortedAcrossConcurrentPool {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  _options.concurrentRequestLimit = 3;
+  WCRuntimeProperties *props = [self openObservedChannel];
+  [_channel send:@"first"];
+  [self runZeroDelayTimers];
+  [_channel send:@"second"];
+  [self runZeroDelayTimers];
+  [_channel send:@"third"];
+  [self runZeroDelayTimers];
+  [_channel send:@"fourth"];
+  XCTAssertEqualObjects(props.nonAckedMessages, (@[ @"first", @"second", @"third", @"fourth" ]));
+  [self failRequest:3 status:503 text:@"err" errorCode:WCRequestErrorCodeHTTPError];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(_delegate.nonAckedAtClose, (@[ @"first", @"second", @"third", @"fourth" ]));
+}
+
+- (void)testMobileNonAckedMessagesPreservesBinaryBytesAndExcludesAcked {
+  _options.clientNetworking = WCClientNetworkingMobile;
+  [self enableFailFast];
+  _options.enableBinaryEncoding = YES;
+  WCRuntimeProperties *props = [self openObservedChannel];
+  const uint8_t ackedBytes[] = {'o', 'k', 0x00, 0x01};
+  const uint8_t unackedBytes[] = {'r', 'a', 'w', 0x00, 0xFF, 0x7F};
+  NSData *acked = [NSData dataWithBytes:ackedBytes length:sizeof(ackedBytes)];
+  NSData *unacked = [NSData dataWithBytes:unackedBytes length:sizeof(unackedBytes)];
+  [_channel sendData:acked];
+  [self runZeroDelayTimers];
+  [self respondToRequest:2 status:200 text:WCChunk(@"[1,0,0]")];
+  [self runZeroDelayTimers];
+  [_channel sendData:unacked];
+  [self runZeroDelayTimers];
+  [self deliverToRequest:3 status:200 text:@"10\n[1," headers:@{}];
+  [self failRequest:3 errorCode:WCRequestErrorCodeAbort];
+  [self runZeroDelayTimers];
+
+  XCTAssertEqualObjects(props.nonAckedMessages, @[ unacked ]);
+  XCTAssertEqualObjects(props.lastError,
+                        ([[WCLastError alloc] initWithStatusCode:200
+                                                    requestError:WCRequestErrorBadData
+                                                  transportError:WCTransportErrorAbort]));
+}
+
 #pragma mark - Private
 
 - (void)createChannel {
@@ -1901,6 +2198,33 @@ static NSString *WCHandshakeResponse(NSString *sessionID) {
     XCTAssertNotNil(request, @"Request %lu is not open", (unsigned long)index);
     [request failWithErrorCode:errorCode];
   }
+}
+
+- (void)failRequest:(NSUInteger)index
+             status:(int)status
+               text:(NSString *)text
+          errorCode:(WCRequestErrorCode)errorCode {
+  @autoreleasepool {
+    WCRecordingHTTPRequest *request = [self openRequest:index];
+    XCTAssertNotNil(request, @"Request %lu is not open", (unsigned long)index);
+    [request failWithStatus:status text:text errorCode:errorCode];
+  }
+}
+
+- (WCRuntimeProperties *)createObservedChannel {
+  _delegate = [[WCRecordingDelegate alloc] init];
+  [self createChannel];
+  _delegate.runtimeProperties = _channel.runtimeProperties;
+  return _channel.runtimeProperties;
+}
+
+- (WCRuntimeProperties *)openObservedChannel {
+  WCRuntimeProperties *props = [self createObservedChannel];
+  [_channel open];
+  [self runZeroDelayTimers];
+  [self respondToRequest:_support.sent.count - 1 status:200 text:WCChunk(kHandshakeResponse)];
+  [self runZeroDelayTimers];
+  return props;
 }
 
 - (void)enableFailFast {

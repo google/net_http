@@ -288,6 +288,7 @@ static NSString *const kPageIDKey = @"X-Goog-PageId";
 
   [self cleanup];
   _lastError = WCChannelRequestErrorTimeout;
+  _lastTransportError = WCRequestErrorCodeNoError;
   [self dispatchFailure];
 }
 
@@ -317,6 +318,7 @@ static NSString *const kPageIDKey = @"X-Goog-PageId";
   [self cancelReadyStateTimer];
 
   _lastStatusCode = statusCode;
+  _lastTransportError = errorCode;
   if (_responseData.length == 0) {
     [_support.logger logDebug:[NSString stringWithFormat:@"No response text for uri %@ status %d.",
                                                          _baseURLComponent.string, statusCode]];

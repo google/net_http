@@ -41,6 +41,7 @@ typedef NS_ENUM(NSInteger, WCChannelRequestError) {
 @property(nonatomic, readonly) NSDate *requestStartTime;
 @property(nonatomic, readonly) NSMutableData *responseData;
 @property(nonatomic, readonly) WCChannelRequestError lastError;
+@property(nonatomic, readonly) WCRequestErrorCode lastTransportError;
 @property(nonatomic, readonly, getter=isLastErrorFatal) BOOL lastErrorFatal;
 @property(nonatomic) BOOL decodeInitialResponse;
 @property(nonatomic, readonly, getter=isInitialResponseDecoded) BOOL initialResponseDecoded;

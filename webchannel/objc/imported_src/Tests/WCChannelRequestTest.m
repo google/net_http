@@ -14,6 +14,10 @@ static const NSUInteger kMaxFailedResponseBytes = 64 * 1024;
 static NSString *const kFakePOSTResponse = @"7\n[0,0,7]";
 static NSString *const kFakeGETResponse = @"14\n[[1,[\"noop\"]]]14\n[[2,[\"noop\"]]]";
 
+@interface WCChannelRequest ()
+- (void)handleTimeout;
+@end
+
 @interface WCChannelRequestTest : XCTestCase
 @end
 
@@ -503,6 +507,21 @@ static NSString *const kFakeGETResponse = @"14\n[[1,[\"noop\"]]]14\n[[2,[\"noop\
   OCMVerifyAll((id)_mockSupport);
   XCTAssertEqual(_request.lastError, WCChannelRequestErrorStatus);
   XCTAssertFalse([_request isSuccessful]);
+}
+
+- (void)testOnTimeoutClearsLastTransportError {
+  [_request sendGET:[NSURLComponents componentsWithString:@"url"] chunkDecoded:NO];
+  OCMStub([_mockHttpRequest requestReadyState]).andReturn(WCRequestReadyStateInteractive);
+  OCMStub([_mockHttpRequest status]).andReturn(200);
+  OCMStub([_mockHttpRequest requestErrorCode]).andReturn(WCRequestErrorCodeException);
+
+  [_request stateChangedForRequest:_mockHttpRequest
+                      responseData:[@"chunk" dataUsingEncoding:NSUTF8StringEncoding]];
+  XCTAssertEqual(_request.lastTransportError, WCRequestErrorCodeException);
+
+  [_request handleTimeout];
+  XCTAssertEqual(_request.lastError, WCChannelRequestErrorTimeout);
+  XCTAssertEqual(_request.lastTransportError, WCRequestErrorCodeNoError);
 }
 
 @end

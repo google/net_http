@@ -179,6 +179,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
     _lastResponseCount = -1;
     _lastPostResponseCount = -1;
     _lastStatusCode = -1;
+    _lastError = (WCChannelLastError){.statusCode = -1};
     _baseRetryDelay = internalChannelParams.baseRetryDelay;
     _retryDelaySeed = internalChannelParams.retryDelaySeed;
     _forwardChannelMaxRetries = internalChannelParams.forwardChannelMaxRetries;
@@ -333,8 +334,17 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
     return;
   }
   _lastStatusCode = request.lastStatusCode;
+  BOOL isMobile = _clientNetworking == WCClientNetworkingMobile;
+  WCRequestErrorCode transportError = request.lastTransportError;
 
   if (request.successful) {
+    if (isMobile && transportError != WCRequestErrorCodeNoError) {
+      _lastError = (WCChannelLastError){
+          .statusCode = _lastStatusCode,
+          .requestError = WCChannelRequestErrorUnknown,
+          .transportError = transportError,
+      };
+    }
     if (type == WCChannelTypeForwardChannel) {
       int size = request.POSTData.length;
       [_support
@@ -347,6 +357,14 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
       [self checkBackChannelAvailabilityThenStart];
     }
     return;
+  }
+
+  if (isMobile) {
+    _lastError = (WCChannelLastError){
+        .statusCode = _lastStatusCode,
+        .requestError = request.lastError,
+        .transportError = transportError,
+    };
   }
 
   [self attemptRetryForFailedRequest:request channelType:type pendingMessages:pendingMessages];
@@ -519,6 +537,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   self.extraParams = [localMessageUrlParams copy];
   if (currentState == WCWebChannelClientStateInit ||
       currentState == WCWebChannelClientStateClosed) {
+    _lastError = (WCChannelLastError){.statusCode = -1};
     _backChannelBinaryEncodingEnabled = NO;
     _forwardChannelURL = [self createDataURL:_path];
     [self checkForwardChannelAvailabilityThenStart];
@@ -1416,6 +1435,10 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   [nonAckedMaps addObjectsFromArray:_forwardChannelRequestPool.pendingMessages];
   [nonAckedMaps addObjectsFromArray:_outgoingMaps];
   return nonAckedMaps;
+}
+
+- (BOOL)hasNonAckedMapsAtClose {
+  return _nonAckedMapsWithClosedChannel != nil;
 }
 
 @end
