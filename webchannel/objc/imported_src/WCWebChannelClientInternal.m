@@ -96,6 +96,8 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 }
 
 @interface WCWebChannelClientInternal () <WCWebChannelInternalHTTPHandler, WCTestNetworkCallback>
+@property(readwrite) WCChannelLastError lastError;
+@property(copy) NSArray<WCQueuedMap *> *nonAckedMapsWithClosedChannel;
 @end
 
 @implementation WCWebChannelClientInternal {
@@ -134,8 +136,6 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   WCNetUtils *_netUtils;
   /** The URL of the network test request, from the options or built on the first test. */
   NSURL *_networkTestURL;
-
-  NSMutableArray<WCQueuedMap *> *_nonAckedMapsWithClosedChannel;
 
   dispatch_queue_t _dispatchQueue;
 
@@ -179,6 +179,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
     _lastResponseCount = -1;
     _lastPostResponseCount = -1;
     _lastStatusCode = -1;
+    _lastError = (WCChannelLastError){.statusCode = -1};
     _baseRetryDelay = internalChannelParams.baseRetryDelay;
     _retryDelaySeed = internalChannelParams.retryDelaySeed;
     _forwardChannelMaxRetries = internalChannelParams.forwardChannelMaxRetries;
@@ -333,8 +334,17 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
     return;
   }
   _lastStatusCode = request.lastStatusCode;
+  BOOL isMobile = _clientNetworking == WCClientNetworkingMobile;
+  WCRequestErrorCode transportError = request.lastTransportError;
 
   if (request.successful) {
+    if (isMobile && transportError != WCRequestErrorCodeNoError) {
+      self.lastError = (WCChannelLastError){
+          .statusCode = _lastStatusCode,
+          .requestError = WCChannelRequestErrorUnknown,
+          .transportError = transportError,
+      };
+    }
     if (type == WCChannelTypeForwardChannel) {
       int size = request.POSTData.length;
       [_support
@@ -347,6 +357,14 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
       [self checkBackChannelAvailabilityThenStart];
     }
     return;
+  }
+
+  if (isMobile) {
+    self.lastError = (WCChannelLastError){
+        .statusCode = _lastStatusCode,
+        .requestError = request.lastError,
+        .transportError = transportError,
+    };
   }
 
   [self attemptRetryForFailedRequest:request channelType:type pendingMessages:pendingMessages];
@@ -519,6 +537,7 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   self.extraParams = [localMessageUrlParams copy];
   if (currentState == WCWebChannelClientStateInit ||
       currentState == WCWebChannelClientStateClosed) {
+    self.lastError = (WCChannelLastError){.statusCode = -1};
     _backChannelBinaryEncodingEnabled = NO;
     _forwardChannelURL = [self createDataURL:_path];
     [self checkForwardChannelAvailabilityThenStart];
@@ -1136,20 +1155,21 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
   _handshakeRequestID = nil;
   _nonBlockingSendFailed = NO;
   _backChannelBinaryEncodingEnabled = NO;
-  _nonAckedMapsWithClosedChannel = [@[] mutableCopy];
   NSArray<WCQueuedMap *> *copyOfpendingMessages = [_forwardChannelRequestPool.pendingMessages copy];
   NSArray<WCQueuedMap *> *copyOfUndeliveredMaps = [_outgoingMaps copy];
-  if (copyOfpendingMessages.count > 0 || _outgoingMaps.count > 0) {
+  NSMutableArray<WCQueuedMap *> *closedMaps = [NSMutableArray array];
+  if (copyOfpendingMessages.count > 0 || copyOfUndeliveredMaps.count > 0) {
     [_support.logger
         logDebug:[NSString
                      stringWithFormat:@"Number of undelivered maps pending: %lu, outgoing: %lu",
                                       (unsigned long)copyOfpendingMessages.count,
-                                      (unsigned long)_outgoingMaps.count]];
-    [_nonAckedMapsWithClosedChannel addObjectsFromArray:copyOfpendingMessages];
-    [_nonAckedMapsWithClosedChannel addObjectsFromArray:copyOfUndeliveredMaps];
+                                      (unsigned long)copyOfUndeliveredMaps.count]];
+    [closedMaps addObjectsFromArray:copyOfpendingMessages];
+    [closedMaps addObjectsFromArray:copyOfUndeliveredMaps];
     [_forwardChannelRequestPool clearPendingMessages];
     [_outgoingMaps removeAllObjects];
   }
+  self.nonAckedMapsWithClosedChannel = closedMaps;
   [self triggerClosedWithPendingData:copyOfpendingMessages undeliveredData:copyOfUndeliveredMaps];
 }
 
@@ -1409,13 +1429,17 @@ static NSComparisonResult WCCompareUTF8Bytes(NSString *lhs, NSString *rhs) {
 
 - (NSMutableArray<WCQueuedMap *> *)nonAckedMaps {
   if (self.state == WCWebChannelClientStateClosed) {
-    return _nonAckedMapsWithClosedChannel;
+    return [self.nonAckedMapsWithClosedChannel mutableCopy];
   }
 
   NSMutableArray<WCQueuedMap *> *nonAckedMaps = [@[] mutableCopy];
   [nonAckedMaps addObjectsFromArray:_forwardChannelRequestPool.pendingMessages];
   [nonAckedMaps addObjectsFromArray:_outgoingMaps];
   return nonAckedMaps;
+}
+
+- (BOOL)hasNonAckedMapsAtClose {
+  return self.nonAckedMapsWithClosedChannel != nil;
 }
 
 @end

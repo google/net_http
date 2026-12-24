@@ -2,6 +2,42 @@
 
 typedef void (^WCAckCommitCallbackBlock)(void);
 
+typedef NS_ENUM(NSInteger, WCRequestError) {
+  WCRequestErrorNone,
+  WCRequestErrorStatus,
+  WCRequestErrorNoData,
+  WCRequestErrorTimeout,
+  WCRequestErrorUnknownSessionID,
+  WCRequestErrorBadData,
+  WCRequestErrorHandlerException,
+  WCRequestErrorBrowserOffline,
+};
+
+typedef NS_ENUM(NSInteger, WCTransportError) {
+  WCTransportErrorNone,
+  WCTransportErrorAccessDenied,
+  WCTransportErrorFileNotFound,
+  WCTransportErrorSilentError,
+  WCTransportErrorCustomError,
+  WCTransportErrorException,
+  WCTransportErrorHTTPError,
+  WCTransportErrorAbort,
+  WCTransportErrorTimeout,
+  WCTransportErrorOffline,
+};
+
+@interface WCLastError : NSObject <NSCopying>
+
+@property(nonatomic, readonly) int statusCode;
+@property(nonatomic, readonly) WCRequestError requestError;
+@property(nonatomic, readonly) WCTransportError transportError;
+
+- (instancetype)initWithStatusCode:(int)statusCode
+                      requestError:(WCRequestError)requestError
+                    transportError:(WCTransportError)transportError NS_DESIGNATED_INITIALIZER;
+
+@end
+
 /** The runtime properties of the WebChannel instance. */
 @interface WCRuntimeProperties : NSObject
 
@@ -12,10 +48,14 @@ typedef void (^WCAckCommitCallbackBlock)(void);
 @property(nonatomic, readonly, getter=isBackChannelBinaryEncodingEnabled)
     BOOL backChannelBinaryEncodingEnabled;
 
+/** Populated only under @c WCClientNetworkingMobile. */
+@property(nonatomic, readonly) WCLastError *lastError;
+
 /**
  * The list of messages that have not received commit-ack from the server;
  * or if no commit has been issued, the list of messages that have not been
- * delivered to the server application.
+ * delivered to the server application. Populated only under @c WCClientNetworkingMobile,
+ * sorted by send order; empty inside @c webChannel:encounteredError: before close.
  */
 @property(nonatomic, readonly) NSArray<NSString *> *nonAckedMessages;
 

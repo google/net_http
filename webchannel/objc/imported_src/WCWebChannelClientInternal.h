@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+#import "WCHTTPRequest.h"
+#import "WCChannelRequest.h"
 #import "WCOptions.h"
 #import "WCRuntimeProperties.h"
 #import "WCWebChannelClient.h"
@@ -9,7 +11,6 @@
 @class GTMSessionFetcherService;
 @class WCForwardChannelRequestPool;
 @class WCWireV8;
-@class WCChannelRequest;
 @class WCQueuedMap;
 @class WCInternalChannelParams;
 @class WCConnectionState;
@@ -75,6 +76,12 @@ static NSString *const kMetadataKey = @"__sm__";
 
 @end
 
+typedef struct {
+  int statusCode;
+  WCChannelRequestError requestError;
+  WCRequestErrorCode transportError;
+} WCChannelLastError;
+
 /** The concrete WebChannel client. */
 @interface WCWebChannelClientInternal : NSObject <WCWebChannelClientProtocol>
 
@@ -98,6 +105,7 @@ static NSString *const kMetadataKey = @"__sm__";
 @property(nonatomic) NSTimeInterval forwardChannelRequestTimeout;
 @property(nonatomic, readonly) int backChannelMaxRetries;
 @property(nonatomic, readonly) int lastStatusCode;
+@property(readonly) WCChannelLastError lastError;
 @property(nonatomic, readonly) int64_t lastResponseCount;
 @property(nonatomic, readonly) int64_t lastPostResponseCount;
 @property(nonatomic) WCWebChannelClientError error;
@@ -106,6 +114,7 @@ static NSString *const kMetadataKey = @"__sm__";
 @property(nonatomic, readonly) WCChannelRequest *backChannelRequest;
 @property(nonatomic, readonly) NSMutableArray<WCQueuedMap *> *outgoingMaps;
 @property(nonatomic, readonly) NSMutableArray<WCQueuedMap *> *nonAckedMaps;
+@property(readonly) BOOL hasNonAckedMapsAtClose;
 @property(nonatomic, readonly) int backChannelRetryCount;
 @property(nonatomic) WCAckCommitCallbackBlock forwardChannelFlushedCallback;
 @property(nonatomic, readonly, getter=isBackChannelBinaryEncodingEnabled)
