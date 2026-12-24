@@ -53,22 +53,26 @@ jobs:
       - name: Run WebChannel Pod Unit Tests
         working-directory: webchannel/objc/demo/WebChanneliOSDemo
         run: |
-          destinations=$(xcodebuild -workspace WebChanneliOSDemo.xcworkspace \
-                                    -scheme WebChannel-Unit-Tests \
-                                    -showdestinations)
-          simulator_id=$(printf '%s\n' "$destinations" | awk '
-            /platform:iOS Simulator,.*name:iPhone/ && !found {
-              if (match($0, /id:[0-9A-Fa-f-]+,/)) {
-                print substr($0, RSTART + 3, RLENGTH - 4)
-                found = 1
-              }
-            }
-          ')
-          if [ -z "$simulator_id" ]; then
-            printf '%s\n' "$destinations" >&2
-            echo "No compatible iPhone Simulator found for WebChannel-Unit-Tests." >&2
+          latest_ios_runtime() {
+            xcrun simctl list runtimes -j | jq -r '
+              [.runtimes[] | select(.isAvailable and
+                (.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))]
+              | sort_by(.version | split(".") | map(tonumber))
+              | last.identifier // empty
+            '
+          }
+          runtime=$(latest_ios_runtime)
+          if [ -z "$runtime" ]; then
+            xcodebuild -downloadPlatform iOS
+            runtime=$(latest_ios_runtime)
+          fi
+          if [ -z "$runtime" ]; then
+            echo "No available iOS Simulator runtime." >&2
             exit 1
           fi
+          simulator_id=$(xcrun simctl create WebChannel-CI \
+            com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          trap 'xcrun simctl delete "$simulator_id"' EXIT
 
           xcodebuild -workspace WebChanneliOSDemo.xcworkspace \
                      -scheme WebChannel-Unit-Tests \
