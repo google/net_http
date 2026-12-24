@@ -44,7 +44,37 @@ jobs:
                      -scheme WebChanneliOSDemo \
                      -configuration Debug \
                      -destination 'generic/platform=iOS Simulator' \
+                     IPHONEOS_DEPLOYMENT_TARGET=17.0 \
                      CODE_SIGNING_ALLOWED=NO \
                      CODE_SIGNING_REQUIRED=NO \
                      CODE_SIGN_IDENTITY="" \
                      build
+
+      - name: Run WebChannel Pod Unit Tests
+        working-directory: webchannel/objc/demo/WebChanneliOSDemo
+        run: |
+          destinations=$(xcodebuild -workspace WebChanneliOSDemo.xcworkspace \
+                                    -scheme WebChannel-Unit-Tests \
+                                    -showdestinations)
+          simulator_id=$(printf '%s\n' "$destinations" | awk '
+            /platform:iOS Simulator,.*name:iPhone/ && !found {
+              if (match($0, /id:[0-9A-Fa-f-]+,/)) {
+                print substr($0, RSTART + 3, RLENGTH - 4)
+                found = 1
+              }
+            }
+          ')
+          if [ -z "$simulator_id" ]; then
+            printf '%s\n' "$destinations" >&2
+            echo "No compatible iPhone Simulator found for WebChannel-Unit-Tests." >&2
+            exit 1
+          fi
+
+          xcodebuild -workspace WebChanneliOSDemo.xcworkspace \
+                     -scheme WebChannel-Unit-Tests \
+                     -configuration Debug \
+                     -destination "platform=iOS Simulator,id=$simulator_id" \
+                     -parallel-testing-enabled NO \
+                     IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+                     CODE_SIGNING_ALLOWED=NO \
+                     test
