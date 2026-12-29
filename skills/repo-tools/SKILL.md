@@ -1,105 +1,58 @@
 ---
 name: net-http-tools
-description: Tools for interacting with the google/net_http repository.
+description: Help contributors set up and synchronize a google/net_http checkout while respecting their existing environment and version-control workflow.
 ---
 
 # Net HTTP Tools
 
-This skill contains utilities for working with the `google/net_http` repository.
+Help contributors work with the `google/net_http` repository. Use these
+instructions only for the setup or synchronization the user requests; they do
+not prescribe a single workflow for every contributor.
 
-## Capabilities
+## Before making changes
 
-### 1. Setup
+Inspect the existing environment first and preserve the user's work:
 
-Sets up the repository in your local environment.
+- Identify the current checkout, its working-tree state, remotes, operating
+  system, and the user's version-control workflow. A checkout may use Git,
+  Jujutsu (`jj`), or another workflow; do not assume Git commands are the
+  appropriate way to modify it. A Git-backed jj checkout may also have a `.git`
+  directory, so its presence alone does not establish a Git workflow.
+- Prefer the existing checkout and remote names. Do not assume a path, a fork,
+  specific remote names, or access to Google-internal tools.
+- If the workflow, intended checkout, remote, or desired operation is unclear,
+  ask before making changes. Preserve uncommitted changes and do not switch
+  branches or workspaces as a side effect of inspection.
+- Do not reset, delete, or rename branches, rewrite history, or force-push as
+  part of setup or synchronization. Do not push unless the user requested it.
 
-**Goal:**
+## Setup
 
-The `google/net_http` repository is successfully set up on the local machine when:
-1.  The `gh` CLI is installed and authenticated.
-2.  The repository is cloned into `~/github/net_http`.
-3.  The `origin` remote points to the user's fork.
-4.  The `upstream` remote points to `https://github.com/google/net_http`.
+1. If a suitable checkout already exists, use it. Otherwise, ask where the user
+   wants the checkout and whether they intend to work from a fork or directly
+   from the upstream repository. Clone only after these choices are clear.
+2. Check whether the tools needed for the requested workflow are available.
+   `gh` is optional unless the requested operation needs it. If installation or
+   authentication is needed, explain the platform-appropriate steps and let the
+   user handle privileged installation and interactive authentication. Suggest
+   `glinux-add-repo` only when the user has established that they use gLinux.
+3. Inspect existing remotes before proposing changes. If an upstream remote is
+   needed, use the user's preferred name and the upstream URL
+   `https://github.com/google/net_http`; do not overwrite an existing remote.
+4. Report the resulting checkout and remote configuration. Do not claim that
+   repository dependencies, builds, or tests are configured unless verified.
 
-**Instructions:**
+## Synchronization
 
-(Skip these steps if the Goal is already met)
-
-1.  **Check for GitHub CLI (`gh`)**
-    Check if `gh` is installed.
-    ```bash
-    which gh
-    ```
-
-2.  **Install GitHub CLI (if missing)**
-    If `gh` is **NOT** installed, **STOP** and ask the user to run the following
-    commands manually.
-    **The agent should not run these commands.**
-    ```bash
-    sudo glinux-add-repo -c github-cli stable && \
-    sudo apt update && \
-    sudo apt install gh
-    ```
-
-3.  **Authenticate GitHub CLI**
-    Once `gh` is installed, ensure you are authenticated.
-    ```bash
-    gh auth login
-    ```
-
-4.  **Create Directory**
-    Ensure the `~/github` directory exists.
-    ```bash
-    mkdir -p ~/github
-    ```
-
-5.  **Fork Repository**
-    Ask the user to fork `https://github.com/google/net_http` if they haven't
-    already.
-    Then, ask the user for the URL of their personal fork (e.g.,
-    `https://github.com/USERNAME/net_http`).
-
-6.  **Clone Fork**
-    Clone the user's fork into `~/github/net_http`.
-    Replace `<USER_FORK_URL>` with the URL provided by the user.
-    ```bash
-    gh repo clone <USER_FORK_URL> ~/github/net_http
-    ```
-
-7.  **Add Upstream Remote**
-    Navigate to the repository and add the upstream remote.
-    ```bash
-    cd ~/github/net_http
-    git remote add upstream https://github.com/google/net_http
-    git remote -v
-    ```
-
-### 2. Sync Main
-
-Syncs the local `main` branch with the `upstream` repository.
-
-**Goal:**
-
-The local `main` branch is up-to-date with `upstream/main`.
-
-**Instructions:**
-
-1.  **Sync Main Branch**
-    Run the following command to sync `main`. If the local `main` has diverged
-    from `upstream/main`, it will be renamed to `main_backup_<timestamp>` and
-    reset to match upstream.
-    ```bash
-    cd ~/github/net_http
-    git remote prune origin && git remote update && git checkout main
-
-    if [ "$(git rev-list --count upstream/main..main)" -gt 0 ]; then
-      BACKUP="main_backup_$(date +%Y%m%d_%H%M)"
-      echo "Local main has diverged. Renaming to $BACKUP and resetting to upstream/main."
-      git branch -m "$BACKUP"
-      git checkout -b main upstream/main
-      git push -u origin main --force-with-lease
-    else
-      git pull upstream main
-      git push -u origin main
-    fi
-    ```
+1. Identify the upstream remote and relevant branch or bookmark from the
+   existing configuration and the user's workflow. If uncertain, ask.
+2. Inspect the local working state and available remote-tracking information.
+   Explain if a fetch is needed to establish the current upstream state; fetch
+   only the relevant remote when appropriate for the user's workflow.
+3. Report whether the local and upstream histories have diverged and whether
+   there are uncommitted changes. Propose a workflow-appropriate next step;
+   do not assume that updating a Git `main` branch is appropriate for jj.
+4. Only update local history or push when the user has requested the specific
+   operation and its effects are clear. Preserve existing work; if the operation
+   would require a reset, history rewrite, branch deletion or rename, or force
+   push, stop and explain the situation instead.
