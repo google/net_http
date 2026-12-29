@@ -25,6 +25,7 @@ final class TestAppLogger: NSObject, WCLogger, @unchecked Sendable {
 
   func logWarning(_ message: String) {
     print("[SDK Warning] \(message)")
+    NetworkFailureLog.emit("sdk_warning", ["text": message])
   }
 
   func dumpException(_ e: NSException, withMessage message: String) {
