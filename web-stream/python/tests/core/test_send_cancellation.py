@@ -109,7 +109,7 @@ class TestSendCancellation(unittest.IsolatedAsyncioTestCase):
         second = asyncio.create_task(self.conn.send_binary(b"second"))
         self.complete(await self.submitted(2, b"second"))
         await asyncio.wait_for(second, 1)
-        self.assertIsNone(self.conn._recv_error)
+        self.assertIsNone(self.conn._recv_terminal)
 
     async def test_send_cannot_overtake_scheduled_eof(self):
         eof = asyncio.create_task(self.conn.write_eof())

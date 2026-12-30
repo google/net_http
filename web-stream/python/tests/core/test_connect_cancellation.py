@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, AsyncMock
 import itertools
 
-from web_stream import connect
+from web_stream import ConnectionClosed, connect
 from web_stream.client import WebStreamConnection
 
 
@@ -74,7 +74,8 @@ class TestConnectCancellation(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(thread.is_alive(), "native thread survived cancellation")
             self.assertTrue(cm.conn._released)
             self.assertIsNone(cm.conn._runtime._native)
-            self.assertTrue(cm.conn._closed)
+            with self.assertRaises(ConnectionClosed):
+                await asyncio.wait_for(cm.conn.recv(), 3)
             await asyncio.wait_for(disconnected.wait(), 3)
             await cm.conn.close()  # Repeated cleanup remains safe.
         finally:

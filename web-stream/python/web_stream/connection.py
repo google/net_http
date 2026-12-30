@@ -24,6 +24,8 @@ class Message:
 
 
 class Connection:
+    """Track receive termination, outbound EOF, and transport cleanup separately."""
+
     def _initialize(self, runtime=None, identifier=None, path="/", limits=None,
                     close_timeout=5.0):
         if close_timeout is not None and close_timeout <= 0:
@@ -38,16 +40,17 @@ class Connection:
         self.limits = resolve_limits(limits)
         self.close_timeout = close_timeout
         self._recv_queue = asyncio.Queue()
-        self._closed = False
         self._transport_failed = False
-        self._recv_error = None
-        self._eof = False
-        self._eof_task = None
+        # A terminal receive reason does not prevent a final outbound response.
+        self._recv_terminal = None
+        # Set when the EOF operation starts, before its output has drained.
+        self._send_eof_started = False
+        self._send_eof_task = None
         self._released = False
         self._closing = False
         self._close_task = None
         self._release_task = None
-        self._native_closed = self._loop.create_future()
+        self._transport_closed = self._loop.create_future()
         self._write_lock = asyncio.Lock()
         self._writes = set()
         self._receiving = False
@@ -57,38 +60,43 @@ class Connection:
             raise RuntimeError("Connection must be used from its owning asyncio loop")
 
     def _feed_message(self, opcode, data):
-        if not self._closed:
+        if self._recv_terminal is None:
             self._recv_queue.put_nowait(Message(opcode, data))
 
-    def _terminate(self, error):
-        if not self._closed:
-            if not isinstance(error, ConnectionClosed):
-                if isinstance(error, ConnectionAbortedError):
-                    error = ConnectionClosedOK(*error.args)
-                else:
-                    error = ConnectionClosedError(
-                        getattr(error, "code", "transport"),
-                        getattr(error, "detail", str(error)))
-            self._closed = True
-            self._recv_error = (type(error), error.args)
-            self._recv_queue.put_nowait(None)
+    def _terminate_recv(self, error):
+        """End message delivery once, retaining buffered messages and the first reason."""
+        if self._recv_terminal is not None:
+            return
+        if not isinstance(error, ConnectionClosed):
+            if isinstance(error, ConnectionAbortedError):
+                error = ConnectionClosedOK(*error.args)
+            else:
+                error = ConnectionClosedError(
+                    getattr(error, "code", "transport"),
+                    getattr(error, "detail", str(error)))
+        self._recv_terminal = (type(error), error.args)
+        self._recv_queue.put_nowait(None)
+
+    def _mark_transport_closed(self):
+        """Record completed teardown without changing receive or send EOF state."""
+        if not self._transport_closed.done():
+            self._transport_closed.set_result(None)
 
     def _runtime_stopped(self):
         self._transport_failed = True
-        self._terminate(WebStreamError("runtime", "Runtime stopped"))
-        if not self._native_closed.done():
-            self._native_closed.set_result(None)
+        self._terminate_recv(WebStreamError("runtime", "Runtime stopped"))
+        self._mark_transport_closed()
 
     def _ensure_open(self):
         self._check_loop()
         if self._transport_failed or self._closing or self._released or self._identifier is None:
             self._raise_closed()
-        if self._eof:
+        if self._send_eof_started:
             raise ConnectionClosedOK("Outbound EOF already sent")
 
     def _raise_closed(self):
-        if self._recv_error is not None:
-            error_type, args = self._recv_error
+        if self._recv_terminal is not None:
+            error_type, args = self._recv_terminal
             raise error_type(*args)
         if self._transport_failed:
             raise ConnectionClosedError("transport", "Connection is closed")
@@ -124,7 +132,7 @@ class Connection:
         await self._write_lock.acquire()
         operation = None
         try:
-            if self._transport_failed or self._released or self._eof:
+            if self._transport_failed or self._released or self._send_eof_started:
                 self._raise_closed()
             operation = self._runtime._request("operation", self._identifier, opcode, data)
             self._writes.add(operation)
@@ -132,7 +140,7 @@ class Connection:
         except WebStreamError as error:
             if error.code == "limit":
                 raise
-            self._terminate(error)
+            self._terminate_recv(error)
             self._raise_closed()
         finally:
             if operation is None:
@@ -150,7 +158,7 @@ class Connection:
         if not operation.cancelled():
             error = operation.exception()
             if isinstance(error, WebStreamError) and error.code != "limit":
-                self._terminate(error)
+                self._terminate_recv(error)
 
     async def send_text(self, text: str) -> None:
         """Send one UTF-8 text message; completion is not peer acknowledgement."""
@@ -243,7 +251,7 @@ class Connection:
             self._receiving = False
         if message is None:
             self._recv_queue.put_nowait(None)
-            error_type, args = self._recv_error
+            error_type, args = self._recv_terminal
             raise error_type(*args)
         if self._runtime is not None and not self._released:
             try:
@@ -269,14 +277,14 @@ class Connection:
             if self._runtime is None or self._identifier is None:
                 raise RuntimeError("Connection is not open")
             if self._transport_failed or self._released:
-                if self._recv_error is not None:
-                    error_type, args = self._recv_error
+                if self._recv_terminal is not None:
+                    error_type, args = self._recv_terminal
                     raise error_type(*args)
                 raise RuntimeError("Connection is closed")
             if eof:
-                if self._eof:
+                if self._send_eof_started:
                     return
-                self._eof = True
+                self._send_eof_started = True
             await self._runtime._request("operation", self._identifier,
                                          -1 if eof else 0, b"")
 
@@ -287,9 +295,9 @@ class Connection:
         Use close() afterwards to release resources. See docs/asyncio-api.md.
         """
         self._check_loop()
-        if self._eof_task is None:
-            self._eof_task = self._write_task(self._flush(True))
-        await asyncio.shield(self._eof_task)
+        if self._send_eof_task is None:
+            self._send_eof_task = self._write_task(self._flush(True))
+        await asyncio.shield(self._send_eof_task)
 
     async def drain(self) -> None:
         """Wait for zero native output after preceding writes, not peer receipt.
@@ -305,7 +313,7 @@ class Connection:
         Cancellation stops this wait without cancelling transport teardown.
         """
         self._check_loop()
-        await asyncio.shield(self._native_closed)
+        await asyncio.shield(self._transport_closed)
 
     async def close(self) -> None:
         """Flush EOF within close_timeout, then release native resources.
@@ -332,7 +340,7 @@ class Connection:
                     if not isinstance(error, WebStreamError) or error.code != "closed":
                         failure = error
         finally:
-            self._terminate(ConnectionAbortedError("Connection closed locally"))
+            self._terminate_recv(ConnectionAbortedError("Connection closed locally"))
             await self._release()
         if failure is not None:
             raise failure
@@ -343,11 +351,11 @@ class Connection:
         await asyncio.shield(self._release_task)
 
     async def _release_impl(self):
+        # Block native operations as soon as release starts, before it completes.
         self._released = True
         runtime = self._runtime
         if runtime is None:
-            if not self._native_closed.done():
-                self._native_closed.set_result(None)
+            self._mark_transport_closed()
             return
         try:
             if self._identifier is not None:
@@ -363,8 +371,7 @@ class Connection:
         finally:
             await release_runtime(runtime, self._owned_runtime)
             self._owned_runtime = False
-            if not self._native_closed.done():
-                self._native_closed.set_result(None)
+            self._mark_transport_closed()
 
     async def abort(self) -> None:
         """Release without flushing pending output; finish despite cancellation.
@@ -373,7 +380,7 @@ class Connection:
         """
         self._check_loop()
         self._closing = True
-        self._terminate(ConnectionAbortedError("Connection aborted locally"))
+        self._terminate_recv(ConnectionAbortedError("Connection aborted locally"))
         await finish_cleanup(self._loop.create_task(self._release()))
 
     async def _close_from_runtime(self, caller):

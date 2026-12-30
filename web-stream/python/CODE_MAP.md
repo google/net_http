@@ -90,11 +90,31 @@ Events cross through `Emit` into `Runtime._dispatch`:
 | `result` | Operation Future, with errors converted to `WebStreamError`. |
 | `open` | Existing client path update, or `WebStreamServer._accept` for an accepted stream. |
 | `message` | `Connection._feed_message`, preserving opcode and bytes. |
-| `terminal` | Persistent inbound EOF/error via `Connection._terminate`. Clean inbound EOF leaves outbound sending available. |
-| `destroyed` | Native transport teardown notification used by `wait_closed`. |
+| `terminal` | Persistent inbound EOF/error via `Connection._terminate_recv`. Clean inbound EOF leaves outbound sending available. |
+| `destroyed` | `Connection._mark_transport_closed` completes the transport teardown notification used by `wait_closed`. |
 | `listener_error` | Server error reporting and shutdown of the affected listener. |
 
 ## Ownership, Flow Control, and Shutdown
+
+### Connection lifecycle state
+
+Receive termination, outbound EOF, and native teardown are independent.
+
+| State | Meaning |
+| --- | --- |
+| `_recv_terminal` | The first receive termination reason, or `None` while messages can still arrive. Buffered messages precede that reason. Clean inbound EOF leaves sending available. |
+| `_send_eof_started` / `_send_eof_task` | Outbound EOF has started under the send lock. The task tracks its flush. This does not terminate receiving or complete transport teardown. |
+| `_transport_failed` | Native operations cannot continue because the transport or Runtime failed. This can follow an earlier clean receive EOF without replacing its reason. |
+| `_transport_closed` | Future completed by native destruction, Runtime shutdown, or connection release. `wait_closed()` observes this independently of receive termination. |
+| `_closing` / `_close_task` | Explicit close or abort has started. For graceful close, the task owns the EOF attempt and cleanup. |
+| `_released` / `_release_task` | Release has started, preventing further native operations. The task tracks cleanup completion. |
+
+`_terminate_recv` only records the first receive reason and queues its terminal
+notification. `_mark_transport_closed` only completes the teardown Future. The
+owning asyncio loop manages these fields. Native operations still execute
+through the worker's command queue.
+
+### Flow control and resource ownership
 
 - `resolve_limits` converts both the public `Limits` input and individual
   `max_size`/`max_queue`/`write_limit` arguments into one immutable `_FlowLimits`
