@@ -110,28 +110,47 @@ class Connection:
         send_limit = self.limits.send_limit
         if send_limit is not None and len(data) > send_limit:
             raise ValueError("Message exceeds max_message_size")
-        # The lock remains held by the operation even if its waiter is cancelled.
-        submitted = asyncio.Event()
-        operation = self._write_task(self._send_locked(opcode, data, submitted))
-        try:
-            await asyncio.shield(operation)
-        except asyncio.CancelledError:
-            if not submitted.is_set():
-                operation.cancel()
-            raise
+        send = self._send_serialized(opcode, data)
+        if self._writes:
+            # Earlier writes (including drain and EOF) may be scheduled but
+            # not yet waiting on the lock. Queue behind them in loop order.
+            await self._write_task(send)
+        else:
+            await send
 
-    async def _send_locked(self, opcode, data, submitted):
-        async with self._write_lock:
+    async def _send_serialized(self, opcode, data):
+        # Cancelling while acquiring the lock drops the send. Once submitted,
+        # only the native result may release the lock, even on cancellation.
+        await self._write_lock.acquire()
+        operation = None
+        try:
             if self._transport_failed or self._released or self._eof:
                 self._raise_closed()
-            submitted.set()
-            try:
-                await self._runtime._request("operation", self._identifier, opcode, data)
-            except WebStreamError as error:
-                if error.code == "limit":
-                    raise
+            operation = self._runtime._request("operation", self._identifier, opcode, data)
+            self._writes.add(operation)
+            await asyncio.shield(operation)
+        except WebStreamError as error:
+            if error.code == "limit":
+                raise
+            self._terminate(error)
+            self._raise_closed()
+        finally:
+            if operation is None:
+                self._write_lock.release()
+            elif operation.done():
+                self._finish_send(operation)
+            else:
+                operation.add_done_callback(self._finish_send)
+
+    def _finish_send(self, operation):
+        self._writes.discard(operation)
+        self._write_lock.release()
+        # Cancellation can race an already delivered failure. The waiter may
+        # never see it, but receivers must still observe the terminal error.
+        if not operation.cancelled():
+            error = operation.exception()
+            if isinstance(error, WebStreamError) and error.code != "limit":
                 self._terminate(error)
-                self._raise_closed()
 
     async def send_text(self, text: str) -> None:
         """Send one UTF-8 text message; completion is not peer acknowledgement."""
