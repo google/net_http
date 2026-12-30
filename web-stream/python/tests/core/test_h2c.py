@@ -293,12 +293,15 @@ class TestH2C(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(runtime._futures)
 
     async def test_cancelled_backpressured_send_can_be_aborted(self):
-        accepted = asyncio.Event()
-        finish_handler = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        errors = []
+        self.addCleanup(loop.set_exception_handler, loop.get_exception_handler())
+        loop.set_exception_handler(lambda loop, context: errors.append(context))
+        accepted = loop.create_future()
 
         async def stalled(conn):
-            accepted.set()
-            await finish_handler.wait()
+            accepted.set_result(conn)
+            await conn.wait_closed()
 
         async with Runtime() as runtime:
             async with serve(stalled, "127.0.0.1", 0, http_version="2", max_queue=1,
@@ -306,7 +309,7 @@ class TestH2C(unittest.IsolatedAsyncioTestCase):
                 async with connect(f"webstream://127.0.0.1:{server.port}", runtime=runtime,
                                    http_version="2", max_size=8 * 1024**2,
                                    write_limit=16384) as conn:
-                    await accepted.wait()
+                    peer = await accepted
                     await conn.send_binary(b"fill the receive queue")
                     await asyncio.sleep(.03)
                     sending = asyncio.create_task(conn.send_binary(b"x" * (4 * 1024**2)))
@@ -319,10 +322,15 @@ class TestH2C(unittest.IsolatedAsyncioTestCase):
                         await asyncio.wait_for(conn.abort(), 2)
                         await asyncio.wait_for(conn.wait_closed(), 2)
                         self.assertFalse(runtime._futures)
+                        self.assertFalse(conn._writes)
+                        # Local abort can finish before the server sees the reset.
+                        # Stopping the server then would race its EOF flush against
+                        # the reset and report a transport error from handler cleanup.
+                        await asyncio.wait_for(peer.wait_closed(), 2)
                     finally:
-                        finish_handler.set()
                         sending.cancel()
                         await asyncio.gather(sending, return_exceptions=True)
+        self.assertEqual(errors, [])
 
     async def test_bidirectional_messages_on_independent_workers(self):
         messages = [str(i).encode().ljust(16384, b"x") for i in range(128)]

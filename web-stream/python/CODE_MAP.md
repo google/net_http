@@ -19,9 +19,9 @@ native data, not Python objects; explicit CA files bypass default trust loading.
 
 ```text
 asyncio thread
-  client.connect() / WebStreamServer.start()
+  client.connect() / WebStreamServer.start() / Connection writes
     -> Runtime._request() -> native command queue
-  Connection send/recv/EOF + WebStreamServer handler tasks
+  Connection recv + WebStreamServer handler tasks
 
 libevent worker (one per Runtime)
   NativeRuntime::Wake() -> client/listener setup or stream operations
@@ -116,10 +116,13 @@ Events cross through `Emit` into `Runtime._dispatch`:
   application takes a message. Native reads pause/resume using
   `BufferEventWebStream::SetReadEnabled`; the parser's current batch may cross
   the watermark. Limits are buffer budgets, not exact process memory bounds.
-- `Connection._write_lock` serializes sends. Cancellation while waiting for that
-  lock drops the operation; after native submission the internal task continues
-  holding the lock until completion or release. Native output watermarks control
-  send completion; `drain` and outbound EOF wait for zero buffered output.
+- `Connection._write_lock` serializes sends. An uncontended send runs in the
+  caller's task and shields the Future returned by `Runtime._request`. If an
+  earlier write is pending, a task queues the send behind scheduled writes,
+  including drain and EOF. Cancellation while waiting for the lock drops the
+  send. After submission, a cancelled sender hands lock release and error
+  handling to the Future's completion callback. Native output watermarks
+  control send completion. Drain and outbound EOF wait for zero buffered output.
 - `write_eof` closes the outbound direction; inbound EOF ends `recv` while still
   allowing a final outbound response. `close` flushes EOF with a timeout, then
   releases native state. `abort` skips flushing. Buffered messages remain readable
@@ -150,6 +153,7 @@ and framing/transport failures into a stream failure. Error translation lives in
 | [test_integration.py](tests/fastapi/test_integration.py) | FastAPI/Starlette routing, dependencies, middleware, and externally managed lifespan. |
 | [test_fastapi_mount.py](tests/fastapi/test_fastapi_mount.py) | FastAPI mounting via the ASGI lifespan protocol, routing/dependencies/middleware, state, startup failure/cancellation, multiple listeners, and ordered shutdown. |
 | [test_runtime.py](tests/core/test_runtime.py) | Shared/default Runtime ownership, custom worker factory, asyncio progress during native waits, receive/send backpressure, message types, half-close, size limits, cancellation, self-shutdown, GC, and interpreter exit. |
+| [test_send_cancellation.py](tests/core/test_send_cancellation.py) | Send task creation, ordering with EOF, cancellation before and after submission, and late native errors. |
 | [test_native_threading.py](tests/core/test_native_threading.py) | Commands submitted while a native receive callback is paused must wait for the worker; native notifications stay on that worker. Concurrent bidirectional plain/TLS traffic checks message types, ordering, backpressure, and clean EOF across separate workers. |
 | [test_connect_cancellation.py](tests/core/test_connect_cancellation.py), [test_recv_termination.py](tests/core/test_recv_termination.py) | Failed/cancelled connect cleanup, repeated cancellation, late notifications, buffered messages, receive exclusion, and persistent termination errors. |
 | [test_python_server.py](tests/core/test_python_server.py), [test_server_close.py](tests/core/test_server_close.py) | Server echo/routing, waiting-handler shutdown, clean protocol EOF, and cleanup failure reporting. |

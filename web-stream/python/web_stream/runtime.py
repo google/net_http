@@ -285,7 +285,8 @@ class Runtime:
             except RuntimeError:
                 pass
 
-    async def _request(self, method, identifier, *args):
+    def _request(self, method, identifier, *args):
+        """Submit synchronously and return the Future resolved by _dispatch."""
         self._check_loop()
         if self._native is None or self._stopped.done():
             raise WebStreamError("runtime", "Runtime is stopped")
@@ -302,7 +303,7 @@ class Runtime:
             raise
         # Cancelling a waiter never frees native state. The result notification
         # still removes the operation; already submitted sends are not undone.
-        return await future
+        return future
 
     async def close(self) -> None:
         """Clean up owned objects and join the worker, despite cancellation."""
