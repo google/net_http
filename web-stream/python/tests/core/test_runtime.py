@@ -175,6 +175,43 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
                     await client.recv()
                 await asyncio.wait_for(client.wait_closed(), 2)
 
+    async def test_inbound_eof_does_not_complete_transport_shutdown(self):
+        for side in ("client", "server"):
+            with self.subTest(side=side):
+                accepted = asyncio.get_running_loop().create_future()
+                handler_done = asyncio.Event()
+
+                async def handler(conn):
+                    accepted.set_result(conn)
+                    await handler_done.wait()
+
+                server = WebStreamServer(0, host="127.0.0.1")
+                server.set_stream_handler(handler)
+                async with server:
+                    async with connect(f"webstream://127.0.0.1:{server.port}") as client:
+                        peer = await asyncio.wait_for(accepted, 2)
+                        receiver, sender = (client, peer) if side == "client" else (peer, client)
+                        closed = None
+                        try:
+                            await sender.write_eof()
+                            with self.assertRaises(ConnectionClosedOK):
+                                await asyncio.wait_for(receiver.recv(), 2)
+                            closed = asyncio.create_task(receiver.wait_closed())
+                            await asyncio.sleep(0)
+                            self.assertFalse(closed.done(), "Inbound EOF destroyed the transport")
+
+                            await receiver.send("final response")
+                            self.assertEqual(await asyncio.wait_for(sender.recv(), 2), "final response")
+                            await receiver.write_eof()
+                            await asyncio.wait_for(closed, 2)
+                            with self.assertRaises(ConnectionClosedOK):
+                                await asyncio.wait_for(sender.recv(), 2)
+                        finally:
+                            handler_done.set()
+                            if closed is not None:
+                                closed.cancel()
+                                await asyncio.gather(closed, return_exceptions=True)
+
     async def test_handler_can_close_own_runtime(self):
         async with Runtime() as runtime:
             server = WebStreamServer(free_port(), runtime=runtime, shutdown_timeout=.01)

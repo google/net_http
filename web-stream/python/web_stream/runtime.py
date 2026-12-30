@@ -270,12 +270,11 @@ class Runtime:
                 connection._feed_message(number, payload)
             elif kind == "terminal":
                 error = _error(payload) if number else ConnectionAbortedError(payload)
-                connection._terminate(error)
+                connection._terminate_recv(error)
                 if number:
                     connection._transport_failed = True
             elif kind == "destroyed":
-                if not connection._native_closed.done():
-                    connection._native_closed.set_result(None)
+                connection._mark_transport_closed()
 
     def _discard(self, identifier):
         # Used only for an accepted stream whose listener has disappeared.

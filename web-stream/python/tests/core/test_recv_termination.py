@@ -16,8 +16,8 @@ class TestRecvTermination(unittest.IsolatedAsyncioTestCase):
             conn = WebStreamServerConnection(None, None)
         callbacks = {
             "message": conn._feed_message,
-            "close": lambda: conn._terminate(ConnectionClosedOK("Connection closed")),
-            "error": lambda: conn._terminate(ConnectionClosedError("transport", "Connection lost")),
+            "close": lambda: conn._terminate_recv(ConnectionClosedOK("Connection closed")),
+            "error": lambda: conn._terminate_recv(ConnectionClosedError("transport", "Connection lost")),
         }
         return conn, callbacks
 

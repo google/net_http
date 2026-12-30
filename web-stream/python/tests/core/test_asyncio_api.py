@@ -209,7 +209,7 @@ class TestAsyncioAPI(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(caught.exception, ConnectionAbortedError)
         conn = WebStreamConnection("localhost", 80, False)
         conn._transport_failed = True
-        conn._terminate(WebStreamError("transport", "broken stream"))
+        conn._terminate_recv(WebStreamError("transport", "broken stream"))
         try:
             for operation in (conn.send("after failure"), conn.recv()):
                 with self.assertRaises(ConnectionClosedError) as caught:
