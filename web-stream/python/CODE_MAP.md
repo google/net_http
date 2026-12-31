@@ -63,8 +63,14 @@ after transport failure, when the pointer permitting operations is already null.
 
 ### Native Operation and Event Routing
 
-In `src/runtime.cc`, `Post` queues commands under a mutex and wakes the base;
-`Wake` executes them outside that mutex. `State` records a borrowed stream
+In `src/runtime.cc`, `Post` queues commands under a mutex and releases it
+before waking the base. `Stop` uses the same mutex to reject further commands
+and queue the loop break after all accepted commands. `Wake` swaps out the
+queue under the mutex and runs the commands in order after releasing it.
+The Python call keeps the runtime and its wake event alive through notification,
+even if the worker has already exited.
+
+`State` records a borrowed stream
 pointer, client ownership where applicable, receive credit, EOF, and pending
 operations. `Listener` owns a C++ server. Server streams remain owned by that
 server, not by `State`.
@@ -174,7 +180,7 @@ and framing/transport failures into a stream failure. Error translation lives in
 | [test_fastapi_mount.py](tests/fastapi/test_fastapi_mount.py) | FastAPI mounting via the ASGI lifespan protocol, routing/dependencies/middleware, state, startup failure/cancellation, multiple listeners, and ordered shutdown. |
 | [test_runtime.py](tests/core/test_runtime.py) | Shared/default Runtime ownership, custom worker factory, asyncio progress during native waits, receive/send backpressure, message types, half-close, size limits, cancellation, self-shutdown, GC, and interpreter exit. |
 | [test_send_cancellation.py](tests/core/test_send_cancellation.py) | Send task creation, ordering with EOF, cancellation before and after submission, and late native errors. |
-| [test_native_threading.py](tests/core/test_native_threading.py) | Commands submitted while a native receive callback is paused must wait for the worker; native notifications stay on that worker. Concurrent bidirectional plain/TLS traffic checks message types, ordering, backpressure, and clean EOF across separate workers. |
+| [test_native_threading.py](tests/core/test_native_threading.py) | Command ordering across worker shutdown, worker confinement during receive callbacks, and bidirectional plain/TLS traffic with backpressure and clean EOF across separate workers. |
 | [test_connect_cancellation.py](tests/core/test_connect_cancellation.py), [test_recv_termination.py](tests/core/test_recv_termination.py) | Failed/cancelled connect cleanup, repeated cancellation, late notifications, buffered messages, receive exclusion, and persistent termination errors. |
 | [test_python_server.py](tests/core/test_python_server.py), [test_server_close.py](tests/core/test_server_close.py) | Server echo/routing, waiting-handler shutdown, clean protocol EOF, and cleanup failure reporting. |
 | [test_e2e.py](tests/core/test_e2e.py), [test_idle_connection.py](tests/core/test_idle_connection.py), [test_tls_identity.py](tests/core/test_tls_identity.py) | Plain/TLS integration, idle survival, certificate identity/chain verification, and SNI. |

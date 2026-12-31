@@ -15,6 +15,42 @@ from web_stream import (
 CERTS = Path(__file__).resolve().parents[3] / "cpp" / "certs"
 
 
+class TestNativeCommandQueue(unittest.TestCase):
+    def test_stop_drains_accepted_commands_in_order(self):
+        started = threading.Event()
+        resume = threading.Event()
+        events = []
+
+        def deliver(kind, identifier, number, payload):
+            events.append((kind, identifier))
+            if kind == "started":
+                started.set()
+                if not resume.wait(5):
+                    events.append(("timeout", 0))
+
+        native = web_stream_ext._Runtime(deliver)
+        worker = threading.Thread(target=native.run, daemon=True)
+        worker.start()
+        try:
+            self.assertTrue(started.wait(5))
+            # Keep the worker paused so the commands and stop share a wakeup.
+            # Each operation on a missing connection produces one result.
+            for op in (1, 2, 3):
+                native.operation(-1, op, 2, b"queued")
+            native.stop()
+            with self.assertRaisesRegex(RuntimeError, "Runtime is stopped"):
+                native.operation(-1, 4, 2, b"rejected")
+        finally:
+            native.stop()
+            resume.set()
+            worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(events, [
+            ("started", 0), ("result", 1), ("result", 2), ("result", 3),
+            ("stopped", 0),
+        ])
+
+
 class TestNativeThreading(unittest.IsolatedAsyncioTestCase):
     async def test_commands_wait_for_receive_callback_to_return(self):
         # Hold the worker inside wslay's receive callback. A command submitted
