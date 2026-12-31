@@ -354,15 +354,19 @@ class NativeRuntime {
   int64_t next_accepted_ = -1;
 
   void Post(int64_t op, std::function<void()> command) {
-    std::lock_guard<std::mutex> lock(mu_);
-    if (!accepting_) throw std::runtime_error("Runtime is stopped");
-    commands_.emplace_back([this, op, command = std::move(command)] {
-      try {
-        command();
-      } catch (const std::exception &e) {
-        Emit("result", op, 1, std::string("runtime: ") + e.what());
-      }
-    });
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (!accepting_) throw std::runtime_error("Runtime is stopped");
+      commands_.emplace_back([this, op, command = std::move(command)] {
+        try {
+          command();
+        } catch (const std::exception &e) {
+          Emit("result", op, 1, std::string("runtime: ") + e.what());
+        }
+      });
+    }
+    // Wake can take mu_ immediately. If Stop wins the race to notify, its
+    // loop break is already queued behind this command.
     event_active(wake_, 0, 0);
   }
 
